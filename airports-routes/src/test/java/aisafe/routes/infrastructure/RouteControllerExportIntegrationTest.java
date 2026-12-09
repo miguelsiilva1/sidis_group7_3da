@@ -16,8 +16,11 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(RouteController.class)
@@ -107,5 +110,34 @@ class RouteControllerExportIntegrationTest {
                 .andExpect(header().string("Content-Disposition", "attachment; filename=\"routes.kml\""))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Placemark")));
     }
-}
 
+    // Roles of Assignment 3: AUDITOR reads and changes nothing; FLIGHT_PLANNER does what ATCC does here
+
+    @Test
+    @WithMockUser(roles = "AUDITOR")
+    void ensureAuditorCanReadTheExport() throws Exception {
+        when(exportRouteNetwork.execute("geojson"))
+                .thenReturn(new ExportedFile("{}".getBytes(), "application/geo+json", "routes.geojson"));
+
+        mockMvc.perform(get("/api/routes/export").param("format", "geojson"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(roles = "AUDITOR")
+    void ensureAuditorCannotCreateOrDeleteRoutes() throws Exception {
+        mockMvc.perform(post("/api/routes").contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/routes/LIS/OPO"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(roles = "FLIGHT_PLANNER")
+    void ensureFlightPlannerInheritsWhatAtccCanDo() throws Exception {
+        mockMvc.perform(delete("/api/routes/LIS/OPO"))
+                .andExpect(result -> assertNotEquals(403, result.getResponse().getStatus()));
+        mockMvc.perform(get("/api/routes/export").param("format", "geojson"))
+                .andExpect(status().isForbidden());
+    }
+}
