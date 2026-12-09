@@ -38,3 +38,5 @@ deploy/config.sh
 deploy/.known_hosts*
 deploy/entry.crt*
 .DS_Store
+deploy/keycloak/.secrets.env
+deploy/pki/out/
