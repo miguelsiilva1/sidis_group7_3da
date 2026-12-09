@@ -90,7 +90,7 @@
     { "username": "service-account-flight-ops", "enabled": true, "serviceAccountClientId": "flight-ops", "realmRoles": ["SERVICE"] },
 
     { "username": "admin", "enabled": true, "email": "admin@aisafe.local", "emailVerified": true, "firstName": "Admin", "lastName": "AISafe", "realmRoles": ["ADMIN"],
-      "credentials": [{ "type": "password", "value": "${AISAFE_USERS_PASSWORD}", "temporary": false }] },
+      "credentials": [{ "type": "password", "value": "${AISAFE_ADMIN_PASSWORD}", "temporary": false }] },
     { "username": "planner", "enabled": true, "email": "planner@aisafe.local", "emailVerified": true, "firstName": "Planner", "lastName": "AISafe", "realmRoles": ["FLIGHT_PLANNER"],
       "credentials": [{ "type": "password", "value": "${AISAFE_USERS_PASSWORD}", "temporary": false }] },
     { "username": "engineer", "enabled": true, "email": "engineer@aisafe.local", "emailVerified": true, "firstName": "Engineer", "lastName": "AISafe", "realmRoles": ["MAINTENANCE_ENGINEER"],

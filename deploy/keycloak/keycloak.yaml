@@ -48,6 +48,7 @@ spec:
             - { name: JAVA_OPTS_KC_HEAP, value: "-XX:MaxRAMPercentage=60" }
             - { name: KC_BOOTSTRAP_ADMIN_USERNAME, valueFrom: { secretKeyRef: { name: keycloak-realm, key: admin-username } } }
             - { name: KC_BOOTSTRAP_ADMIN_PASSWORD, valueFrom: { secretKeyRef: { name: keycloak-realm, key: admin-password } } }
+            - { name: AISAFE_ADMIN_PASSWORD, valueFrom: { secretKeyRef: { name: keycloak-realm, key: admin-user-password } } }
             - { name: AISAFE_USERS_PASSWORD, valueFrom: { secretKeyRef: { name: keycloak-realm, key: users-password } } }
             - { name: AIRPORTS_ROUTES_CLIENT_SECRET, valueFrom: { secretKeyRef: { name: keycloak-realm, key: airports-routes } } }
             - { name: AIRCRAFT_MAINTENANCE_CLIENT_SECRET, valueFrom: { secretKeyRef: { name: keycloak-realm, key: aircraft-maintenance } } }
