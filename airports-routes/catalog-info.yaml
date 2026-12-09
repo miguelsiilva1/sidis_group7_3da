@@ -1,0 +1,33 @@
+# Service catalogue entry (Backstage format), Assignment 3 WP5.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: airports-routes
+  description: Airports, aircraft certifications, the route network and the departure slots (step T2 of the SFO Saga).
+  tags: [java, spring-boot, aisafe]
+spec:
+  type: service
+  lifecycle: production
+  owner: miguel
+  system: aisafe
+  providesApis:
+    - airports-routes-api
+  consumesApis:
+    - aircraft-maintenance-api
+  dependsOn:
+    - component:aircraft-maintenance
+    - resource:rabbitmq
+    - resource:keycloak
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: airports-routes-api
+  description: External HTTP API of airports-routes (JWT from Keycloak on every route).
+spec:
+  type: openapi
+  lifecycle: production
+  owner: miguel
+  system: aisafe
+  definition:
+    $text: ../docs/openapi/airports-routes.json
