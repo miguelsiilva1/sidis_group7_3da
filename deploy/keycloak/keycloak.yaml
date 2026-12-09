@@ -9,6 +9,12 @@
 #
 # KC_HOSTNAME is the address clients use; Keycloak writes it as the issuer ("iss") of every
 # token, also those a service asks for inside the cluster, so the issuer is always the same.
+#
+# X-Forwarded-* headers are not trusted (no KC_PROXY_HEADERS): a client could forge them. Turn it on
+# only behind an entry that removes the clients' own X-Forwarded-* headers.
+#
+# start-dev keeps the realm in an embedded database and serves plain HTTP inside the cluster: a
+# known limitation (ADR 0001). Production would use start, PostgreSQL and TLS.
 apiVersion: v1
 kind: Service
 metadata:
@@ -44,7 +50,6 @@ spec:
             - { name: KC_HOSTNAME, valueFrom: { configMapKeyRef: { name: keycloak-config, key: hostname } } }
             - { name: KC_HEALTH_ENABLED, value: "true" }
             - { name: KC_HTTP_ENABLED, value: "true" }
-            - { name: KC_PROXY_HEADERS, value: "xforwarded" }
             - { name: JAVA_OPTS_KC_HEAP, value: "-XX:MaxRAMPercentage=60" }
             - { name: KC_BOOTSTRAP_ADMIN_USERNAME, valueFrom: { secretKeyRef: { name: keycloak-realm, key: admin-username } } }
             - { name: KC_BOOTSTRAP_ADMIN_PASSWORD, valueFrom: { secretKeyRef: { name: keycloak-realm, key: admin-password } } }
