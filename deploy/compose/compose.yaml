@@ -22,6 +22,11 @@ x-environment: &environment
 
 x-aircraft-maintenance: &aircraft-maintenance
   <<: *service
+  # Also its event store, shared by its three replicas: they start once it accepts connections
+  depends_on:
+    keycloak: { condition: service_started }
+    rabbitmq: { condition: service_started }
+    postgres-aircraft-maintenance: { condition: service_healthy }
   image: aisafe/aircraft-maintenance:a3
   build: { context: ../.., args: { SERVICE: aircraft-maintenance } }
   volumes: ["./.run/tls/aircraft-maintenance:/tls:ro"]
@@ -33,6 +38,9 @@ x-aircraft-maintenance-environment: &aircraft-maintenance-environment
   OAUTH2_CLIENT_SECRET: ${AIRCRAFT_MAINTENANCE_CLIENT_SECRET:?run up.sh}
   RABBITMQ_USERNAME: aircraft-maintenance
   RABBITMQ_PASSWORD: ${RABBITMQ_AIRCRAFT_MAINTENANCE_PASSWORD}
+  EVENT_STORE_URL: jdbc:postgresql://postgres-aircraft-maintenance:5432/aircraft_events
+  EVENT_STORE_USERNAME: aircraft-maintenance
+  EVENT_STORE_PASSWORD: ${POSTGRES_AIRCRAFT_MAINTENANCE_PASSWORD:?run up.sh}
   PEERS: >-
     https://aircraft-maintenance-0.aircraft-maintenance.aisafe.svc.cluster.local:8081,
     https://aircraft-maintenance-1.aircraft-maintenance.aisafe.svc.cluster.local:8081,
@@ -135,6 +143,22 @@ services:
     ports: ["127.0.0.1:10445:8443"]
     mem_limit: 768m
     networks: { aisafe: { aliases: [keycloak.aisafe.svc.cluster.local] } }
+
+  # The aircraft event store (Assignment 3): one small PostgreSQL, shared by the replicas of
+  # aircraft-maintenance and by nobody else
+  postgres-aircraft-maintenance:
+    image: postgres:18-alpine
+    command: [postgres, -c, shared_buffers=32MB, -c, max_connections=30]
+    environment:
+      POSTGRES_DB: aircraft_events
+      POSTGRES_USER: aircraft-maintenance
+      POSTGRES_PASSWORD: ${POSTGRES_AIRCRAFT_MAINTENANCE_PASSWORD}
+    healthcheck:
+      test: [CMD, pg_isready, -U, aircraft-maintenance, -d, aircraft_events]
+      interval: 2s
+      retries: 30
+    mem_limit: 192m
+    networks: [aisafe]
 
   rabbitmq:
     image: rabbitmq:4.3.6-management
