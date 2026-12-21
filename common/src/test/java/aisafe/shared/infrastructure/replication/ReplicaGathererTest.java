@@ -28,7 +28,7 @@ import static org.mockito.Mockito.*;
 
 class ReplicaGathererTest {
 
-    private static final String SECRET = "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970";
+    private static final String SECRET = "dW5pdC10ZXN0cy1vbmx5LW5vdC1hLXJlYWwtc2VjcmV0LTAxMjM0NTY3ODk=";
     private static final String AM0 = "http://am-0.am:8081";
     private static final String AM1 = "http://am-1.am:8081";
     private static final String AM2 = "http://am-2.am:8081";

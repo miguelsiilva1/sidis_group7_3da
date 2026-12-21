@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class JwtServiceTest {
 
     private JwtService jwtService;
-    private final String secret = "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970";
+    private final String secret = "dW5pdC10ZXN0cy1vbmx5LW5vdC1hLXJlYWwtc2VjcmV0LTAxMjM0NTY3ODk=";
     private final long expirationMs = 3600000; // 1 hour
 
     @BeforeEach

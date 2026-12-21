@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class JwtTokenValidatorTest {
 
-    private static final String SECRET = "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970";
+    private static final String SECRET = "dW5pdC10ZXN0cy1vbmx5LW5vdC1hLXJlYWwtc2VjcmV0LTAxMjM0NTY3ODk=";
     private static final String OTHER_SECRET = "5A7134743777217A25432A462D4A614E645267556B58703273357638792F423F";
 
     private final JwtTokenValidator validator = new JwtTokenValidator(SECRET);

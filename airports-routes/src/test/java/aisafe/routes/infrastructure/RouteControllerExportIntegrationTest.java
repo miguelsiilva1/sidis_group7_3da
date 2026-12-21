@@ -140,4 +140,17 @@ class RouteControllerExportIntegrationTest {
         mockMvc.perform(get("/api/routes/export").param("format", "geojson"))
                 .andExpect(status().isForbidden());
     }
+
+    /** The internal routes are for the services themselves: no user, not even an administrator, gets in. */
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void ensureInternalRoutesRefuseUsers() throws Exception {
+        mockMvc.perform(get("/internal/anything")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(roles = "SERVICE")
+    void ensureInternalRoutesAcceptServices() throws Exception {
+        mockMvc.perform(get("/internal/anything")).andExpect(status().isNotFound());
+    }
 }

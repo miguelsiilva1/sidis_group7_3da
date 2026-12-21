@@ -4,7 +4,8 @@ import aisafe.fleet.application.Fleet;
 import aisafe.fleet.domain.AircraftInfo;
 import aisafe.fleet.domain.FleetUnavailableException;
 import aisafe.shared.infrastructure.peers.PeerHeaders;
-import jakarta.servlet.http.HttpServletRequest;
+import aisafe.shared.infrastructure.security.InternalHttp;
+import aisafe.shared.infrastructure.security.ServiceTokens;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -16,10 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
-import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Optional;
 
@@ -41,15 +39,15 @@ public class HttpFleet implements Fleet {
     private static final String CORRELATION_ID_MDC_KEY = "correlationId";
 
     private final RestClient restClient;
+    private final ServiceTokens serviceTokens;
 
     public HttpFleet(@Value("${aisafe.services.aircraft-maintenance.url}") String baseUrl,
                      @Value("${aisafe.services.connect-timeout-ms:1000}") long connectTimeoutMs,
-                     @Value("${aisafe.services.read-timeout-ms:10000}") long readTimeoutMs) {
-        HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofMillis(connectTimeoutMs))
-                .build();
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(Duration.ofMillis(readTimeoutMs));
+                     @Value("${aisafe.services.read-timeout-ms:10000}") long readTimeoutMs,
+                     ServiceTokens serviceTokens, InternalHttp http) {
+        JdkClientHttpRequestFactory requestFactory =
+                http.requestFactory(Duration.ofMillis(connectTimeoutMs), Duration.ofMillis(readTimeoutMs));
+        this.serviceTokens = serviceTokens;
         this.restClient = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory).build();
     }
 
@@ -67,7 +65,7 @@ public class HttpFleet implements Fleet {
         try {
             return Optional.ofNullable(restClient.get()
                     .uri(path, id)
-                    .headers(HttpFleet::copyFromCurrentRequest)
+                    .headers(this::authenticate)
                     .retrieve()
                     .body(type));
         } catch (HttpClientErrorException.NotFound e) {
@@ -78,14 +76,8 @@ public class HttpFleet implements Fleet {
         }
     }
 
-    private static void copyFromCurrentRequest(HttpHeaders headers) {
-        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
-            HttpServletRequest request = attributes.getRequest();
-            String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
-            if (authorization != null) {
-                headers.set(HttpHeaders.AUTHORIZATION, authorization);
-            }
-        }
+    private void authenticate(HttpHeaders headers) {
+        headers.setBearerAuth(serviceTokens.current());
         String correlationId = MDC.get(CORRELATION_ID_MDC_KEY);
         if (correlationId != null) {
             headers.set(PeerHeaders.CORRELATION_ID, correlationId);

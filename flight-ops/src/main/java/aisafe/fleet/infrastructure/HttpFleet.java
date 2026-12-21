@@ -10,12 +10,11 @@ import aisafe.fleet.domain.RouteConflictException;
 import aisafe.fleet.domain.RouteInfo;
 import aisafe.fleet.domain.RouteNotFoundException;
 import aisafe.shared.infrastructure.peers.PeerHeaders;
+import aisafe.shared.infrastructure.security.InternalHttp;
 import aisafe.shared.infrastructure.security.ServiceTokens;
-import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -25,17 +24,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
-import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Optional;
 
 /**
  * {@link Fleet} over HTTP: communicates with aircraft-maintenance and airports-routes.
- * Forwards the user's token (or, outside a user's request, this replica's service token) and the
- * correlation ID, and maps HTTP error status codes to domain exceptions.
+ * Calls with this service's own token (Client Credentials) and the correlation ID, and maps HTTP
+ * error status codes to domain exceptions.
  */
 @Component
 @ConditionalOnProperty(name = "aisafe.events.enabled", havingValue = "false", matchIfMissing = true)
@@ -49,25 +45,17 @@ public class HttpFleet implements Fleet {
     private final RestClient routesClient;
     private final ServiceTokens serviceTokens;
 
-    @Autowired
     public HttpFleet(@Value("${aisafe.services.aircraft-maintenance.url:http://localhost:8081}") String aircraftUrl,
                      @Value("${aisafe.services.airports-routes.url:http://localhost:8082}") String routesUrl,
                      @Value("${aisafe.services.connect-timeout-ms:1000}") long connectTimeoutMs,
                      @Value("${aisafe.services.read-timeout-ms:10000}") long readTimeoutMs,
-                     ServiceTokens serviceTokens) {
-        HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofMillis(connectTimeoutMs))
-                .build();
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(Duration.ofMillis(readTimeoutMs));
+                     ServiceTokens serviceTokens, InternalHttp http) {
+        JdkClientHttpRequestFactory requestFactory =
+                http.requestFactory(Duration.ofMillis(connectTimeoutMs), Duration.ofMillis(readTimeoutMs));
 
         this.aircraftClient = RestClient.builder().baseUrl(aircraftUrl).requestFactory(requestFactory).build();
         this.routesClient = RestClient.builder().baseUrl(routesUrl).requestFactory(requestFactory).build();
         this.serviceTokens = serviceTokens;
-    }
-
-    public HttpFleet(String baseUrl, long connectTimeoutMs, long readTimeoutMs) {
-        this(baseUrl, baseUrl, connectTimeoutMs, readTimeoutMs, null);
     }
 
     @Override
@@ -75,7 +63,7 @@ public class HttpFleet implements Fleet {
         try {
             return Optional.ofNullable(aircraftClient.get()
                     .uri("/internal/aircrafts/{id}", registration)
-                    .headers(this::copyFromCurrentRequest)
+                    .headers(this::authenticate)
                     .retrieve()
                     .body(AircraftInfo.class));
         } catch (HttpClientErrorException.NotFound e) {
@@ -91,7 +79,7 @@ public class HttpFleet implements Fleet {
         try {
             return Optional.ofNullable(aircraftClient.get()
                     .uri("/internal/aircraft-models/{id}", modelName)
-                    .headers(this::copyFromCurrentRequest)
+                    .headers(this::authenticate)
                     .retrieve()
                     .body(AircraftModelInfo.class)).isPresent();
         } catch (HttpClientErrorException.NotFound e) {
@@ -107,7 +95,7 @@ public class HttpFleet implements Fleet {
         try {
             return Optional.ofNullable(routesClient.get()
                     .uri("/internal/routes/{origin}/{destination}", origin, destination)
-                    .headers(this::copyFromCurrentRequest)
+                    .headers(this::authenticate)
                     .retrieve()
                     .body(RouteInfo.class));
         } catch (HttpClientErrorException.NotFound e) {
@@ -123,7 +111,7 @@ public class HttpFleet implements Fleet {
         try {
             aircraftClient.put()
                     .uri("/internal/flights/{id}", copy.id())
-                    .headers(this::copyFromCurrentRequest)
+                    .headers(this::authenticate)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(copy)
                     .retrieve()
@@ -143,7 +131,7 @@ public class HttpFleet implements Fleet {
         try {
             routesClient.put()
                     .uri("/internal/flights/{id}", copy.id())
-                    .headers(this::copyFromCurrentRequest)
+                    .headers(this::authenticate)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(copy)
                     .retrieve()
@@ -158,20 +146,8 @@ public class HttpFleet implements Fleet {
         }
     }
 
-    private void copyFromCurrentRequest(HttpHeaders headers) {
-        String authorization = null;
-        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
-            HttpServletRequest request = attributes.getRequest();
-            authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
-        }
-        // Outside a user's request (sample data at startup, compensations retried later): this
-        // replica's own token, role SERVICE
-        if (authorization == null && serviceTokens != null) {
-            authorization = "Bearer " + serviceTokens.current();
-        }
-        if (authorization != null) {
-            headers.set(HttpHeaders.AUTHORIZATION, authorization);
-        }
+    private void authenticate(HttpHeaders headers) {
+        headers.setBearerAuth(serviceTokens.current());
         String correlationId = MDC.get(CORRELATION_ID_MDC_KEY);
         if (correlationId != null) {
             headers.set(PeerHeaders.CORRELATION_ID, correlationId);

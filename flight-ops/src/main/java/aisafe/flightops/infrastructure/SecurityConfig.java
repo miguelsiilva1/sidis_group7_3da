@@ -50,8 +50,8 @@ public class SecurityConfig {
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // Replication between replicas of this service: only the replicas themselves (role SERVICE).
                         .requestMatchers("/internal/replicas/**").hasRole("SERVICE")
-                        // Internal routes used by other services and peers.
-                        .requestMatchers("/internal/**").authenticated()
+                        // Internal routes used by other services and peers, with their own token (Client Credentials).
+                        .requestMatchers("/internal/**").hasRole("SERVICE")
                         // WP #3A/3B - Flights
                         .requestMatchers(HttpMethod.POST, "/api/flights/import").hasRole("BACKOFFICE_OPERATOR") // US225 (BONUS)
                         .requestMatchers(HttpMethod.POST, "/api/flights").hasRole("ATCC") // US212

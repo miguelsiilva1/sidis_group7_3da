@@ -51,8 +51,8 @@ public class SecurityConfig {
                         // Replication between replicas of this service: only the replicas themselves (role SERVICE).
                         .requestMatchers("/internal/replicas/**").hasRole("SERVICE")
                         // Internal routes (copies of flights sent by flight-ops, queries from other services).
-                        // They carry the user's token; checking the calling service's TLS identity comes with mutual TLS.
-                        .requestMatchers("/internal/**").authenticated()
+                        // Called with the service's own token (Client Credentials), never with a user's.
+                        .requestMatchers("/internal/**").hasRole("SERVICE")
                         // WP #1A - Aircraft
                         .requestMatchers(HttpMethod.POST, "/api/aircrafts").hasRole("ATCC") // US102
                         .requestMatchers(HttpMethod.GET, "/api/aircrafts/search").hasRole("ATCC") // US104 (includes US224)

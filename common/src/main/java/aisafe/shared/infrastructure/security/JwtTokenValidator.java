@@ -16,8 +16,10 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestTemplate;
 
 import javax.crypto.SecretKey;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -35,9 +37,8 @@ import java.util.Set;
  *       cached), plus issuer, audience ({@code security.oauth2.audience}) and expiration. The user is
  *       {@code preferred_username}; the roles are the realm roles ({@code realm_access.roles}).</li>
  *   <li><b>The HMAC tokens of Assignments 1 and 2</b> (login service and {@link ServiceTokens}),
- *       signed with {@code security.jwt.secret}, while {@code security.jwt.legacy-enabled} is true.
- *       They stay on until the replicas use the Client Credentials grant instead of
- *       {@link ServiceTokens}; then the property turns them off.</li>
+ *       signed with {@code security.jwt.secret}: only when that secret is given (it has no default) and
+ *       {@code security.jwt.legacy-enabled} is true. With Keycloak, no secret is given.</li>
  * </ul>
  */
 @Component
@@ -53,31 +54,37 @@ public class JwtTokenValidator {
 
     /** HMAC tokens only, as in Assignments 1 and 2. */
     public JwtTokenValidator(String secret) {
-        this(secret, null, true);
+        this(secret, (JwtDecoder) null, true);
     }
 
     @Autowired
-    public JwtTokenValidator(@Value("${security.jwt.secret}") String secret,
+    public JwtTokenValidator(@Value("${security.jwt.secret:}") String secret,
                              @Value("${security.oauth2.issuer-uri:}") String issuerUri,
                              @Value("${security.oauth2.jwk-set-uri:}") String jwkSetUri,
                              @Value("${security.oauth2.audience:aisafe}") String audience,
-                             @Value("${security.jwt.legacy-enabled:true}") boolean legacyEnabled) {
-        this(secret, issuerUri.isBlank() ? null : keycloakDecoder(issuerUri, jwkSetUri, audience), legacyEnabled);
+                             @Value("${security.jwt.legacy-enabled:true}") boolean legacyEnabled,
+                             InternalHttp http) {
+        this(secret, issuerUri.isBlank() ? null : keycloakDecoder(issuerUri, jwkSetUri, audience, http), legacyEnabled);
     }
 
     JwtTokenValidator(String secret, JwtDecoder keycloak, boolean legacyEnabled) {
-        this.key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));
+        this.legacyEnabled = legacyEnabled && !secret.isBlank();
+        this.key = this.legacyEnabled ? Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret)) : null;
         this.keycloak = keycloak;
-        this.legacyEnabled = legacyEnabled;
+        if (keycloak == null && !this.legacyEnabled) {
+            throw new IllegalStateException("No token issuer: set OAUTH2_ISSUER_URI (Keycloak) or JWT_SECRET (HMAC tokens)");
+        }
     }
 
     /**
      * The decoder for Keycloak tokens. The keys come from the JWK set URI (inside the cluster), but the
      * issuer checked is the one Keycloak writes in the tokens (its public address): the two differ.
      */
-    static JwtDecoder keycloakDecoder(String issuerUri, String jwkSetUri, String audience) {
+    static JwtDecoder keycloakDecoder(String issuerUri, String jwkSetUri, String audience, InternalHttp http) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(
-                jwkSetUri.isBlank() ? issuerUri + "/protocol/openid-connect/certs" : jwkSetUri).build();
+                jwkSetUri.isBlank() ? issuerUri + "/protocol/openid-connect/certs" : jwkSetUri)
+                .restOperations(new RestTemplate(http.requestFactory(Duration.ofSeconds(1), Duration.ofSeconds(3))))
+                .build();
         decoder.setJwtValidator(keycloakValidator(issuerUri, audience));
         return decoder;
     }

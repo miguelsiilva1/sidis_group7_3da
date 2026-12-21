@@ -1,6 +1,7 @@
 package aisafe.shared.infrastructure.replication;
 
 import aisafe.shared.infrastructure.peers.PeerClient;
+import aisafe.shared.infrastructure.security.ServiceTokenException;
 import aisafe.shared.infrastructure.security.ServiceTokens;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -88,7 +89,13 @@ public class ReplicaSync implements ApplicationRunner {
 
     private void syncFrom(ReplicaHandler<?> handler, ReplicaRing.Member peer, JavaType listType, boolean onStartup) {
         HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(serviceTokens.current());
+        try {
+            headers.setBearerAuth(serviceTokens.current());
+        } catch (ServiceTokenException e) {
+            // Keycloak may start after this replica: the next round tries again
+            log.warn("Sync of {} from {}: {}, skipped", handler.type(), peer.nodeId(), e.getMessage());
+            return;
+        }
         String path = "/internal/replicas/" + handler.type() + "?for=" + ring.self();
         PeerClient.PeerResponse response = peerClient.send(peer.url(), HttpMethod.GET, path, headers, null);
         if (!response.found()) {

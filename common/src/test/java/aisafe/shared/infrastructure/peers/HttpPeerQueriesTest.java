@@ -35,6 +35,7 @@ class HttpPeerQueriesTest {
         request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer token-123");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         when(peerClient.hasPeers()).thenReturn(true);
+        when(serviceTokens.current()).thenReturn("service-token");
     }
 
     @AfterEach
@@ -63,7 +64,6 @@ class HttpPeerQueriesTest {
     void ensureOutsideARequestTheServiceTokenIsUsed() {
         // A command taken from RabbitMQ runs outside any HTTP request
         RequestContextHolder.resetRequestAttributes();
-        when(serviceTokens.current()).thenReturn("service-token");
         when(peerClient.getFirst(any(), any())).thenReturn(new PeerClient.PeerLookup(java.util.Optional.empty(), List.of()));
 
         queries.fetchFirst("/internal/aircrafts/CS-TKA", Thing.class);
@@ -73,13 +73,13 @@ class HttpPeerQueriesTest {
     }
 
     @Test
-    void ensureTokenIsRelayedToPeers() {
+    void ensurePeersAreAskedWithTheServiceTokenNotTheUsers() {
         when(peerClient.getFromAll(any(), any())).thenReturn(List.of());
 
         queries.fetchFromAll("/internal/things", Thing.class);
 
         verify(peerClient).getFromAll(eq("/internal/things"),
-                argThat(h -> "Bearer token-123".equals(h.getFirst(HttpHeaders.AUTHORIZATION))));
+                argThat(h -> "Bearer service-token".equals(h.getFirst(HttpHeaders.AUTHORIZATION))));
     }
 
     @Test
