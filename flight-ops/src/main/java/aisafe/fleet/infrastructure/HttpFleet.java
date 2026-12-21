@@ -9,12 +9,14 @@ import aisafe.fleet.domain.FlightCopy;
 import aisafe.fleet.domain.RouteConflictException;
 import aisafe.fleet.domain.RouteInfo;
 import aisafe.fleet.domain.RouteNotFoundException;
+import aisafe.fleet.infrastructure.resilience.AirportsRoutesResilience;
 import aisafe.shared.infrastructure.peers.PeerHeaders;
 import aisafe.shared.infrastructure.security.InternalHttp;
 import aisafe.shared.infrastructure.security.ServiceTokens;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -44,18 +46,27 @@ public class HttpFleet implements Fleet {
     private final RestClient aircraftClient;
     private final RestClient routesClient;
     private final ServiceTokens serviceTokens;
+    private final AirportsRoutesResilience resilience;
 
+    @Autowired
     public HttpFleet(@Value("${aisafe.services.aircraft-maintenance.url:http://localhost:8081}") String aircraftUrl,
                      @Value("${aisafe.services.airports-routes.url:http://localhost:8082}") String routesUrl,
                      @Value("${aisafe.services.connect-timeout-ms:1000}") long connectTimeoutMs,
                      @Value("${aisafe.services.read-timeout-ms:10000}") long readTimeoutMs,
-                     ServiceTokens serviceTokens, InternalHttp http) {
+                     ServiceTokens serviceTokens, InternalHttp http,
+                     AirportsRoutesResilience resilience) {
         JdkClientHttpRequestFactory requestFactory =
                 http.requestFactory(Duration.ofMillis(connectTimeoutMs), Duration.ofMillis(readTimeoutMs));
 
         this.aircraftClient = RestClient.builder().baseUrl(aircraftUrl).requestFactory(requestFactory).build();
         this.routesClient = RestClient.builder().baseUrl(routesUrl).requestFactory(requestFactory).build();
         this.serviceTokens = serviceTokens;
+        this.resilience = resilience;
+    }
+
+    public HttpFleet(String aircraftUrl, String routesUrl, long connectTimeoutMs, long readTimeoutMs,
+                     ServiceTokens serviceTokens, InternalHttp http) {
+        this(aircraftUrl, routesUrl, connectTimeoutMs, readTimeoutMs, serviceTokens, http, null);
     }
 
     @Override
@@ -92,6 +103,16 @@ public class HttpFleet implements Fleet {
 
     @Override
     public Optional<RouteInfo> findRoute(String origin, String destination) {
+        Optional<RouteInfo> result = resilience != null
+                ? resilience.execute(() -> findRouteOnce(origin, destination))
+                : findRouteOnce(origin, destination);
+        if (result.isPresent() && resilience != null) {
+            resilience.cacheRoute(origin, destination, result.get());
+        }
+        return result;
+    }
+
+    private Optional<RouteInfo> findRouteOnce(String origin, String destination) {
         try {
             return Optional.ofNullable(routesClient.get()
                     .uri("/internal/routes/{origin}/{destination}", origin, destination)
@@ -128,6 +149,14 @@ public class HttpFleet implements Fleet {
 
     @Override
     public void sendFlightToRoutes(FlightCopy copy) {
+        if (resilience != null) {
+            resilience.executeVoid(() -> sendFlightToRoutesOnce(copy));
+            return;
+        }
+        sendFlightToRoutesOnce(copy);
+    }
+
+    private void sendFlightToRoutesOnce(FlightCopy copy) {
         try {
             routesClient.put()
                     .uri("/internal/flights/{id}", copy.id())
