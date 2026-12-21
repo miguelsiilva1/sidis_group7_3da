@@ -40,3 +40,4 @@ deploy/entry.crt*
 .DS_Store
 deploy/keycloak/.secrets.env
 deploy/pki/out/
+deploy/compose/.run/

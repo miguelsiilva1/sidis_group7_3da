@@ -11,7 +11,8 @@ ARG SERVICE
 WORKDIR /src
 # Every module (Maven needs all those the parent lists); only SERVICE and common are compiled
 COPY . .
-RUN --mount=type=cache,target=/root/.m2 \
+# locked: two services built at the same time would write to the same Maven cache
+RUN --mount=type=cache,target=/root/.m2,sharing=locked \
     ./mvnw -B -q --no-transfer-progress -pl ${SERVICE} -am package -DskipTests -Djib.skip=true \
     && cp ${SERVICE}/target/${SERVICE}-*.jar /app.jar
 

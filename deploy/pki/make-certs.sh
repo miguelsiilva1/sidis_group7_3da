@@ -8,7 +8,8 @@
 # The CA key never leaves this computer and is never in git. Each component's certificate is valid
 # for its Service names and for every replica behind its headless Service
 # (<name>-0.<name>.aisafe.svc.cluster.local, ...), and can act as server and as client, which is
-# what mutual TLS needs. Signatures are SHA-256 with RSA.
+# what mutual TLS needs. "entry" is the entry of the system: clients see its certificate, and it shows
+# it to the services. Signatures are SHA-256 with RSA.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -16,7 +17,7 @@ OUT=$HERE/out
 KUBECTL=${KUBECTL:-kubectl}
 NAMESPACE=aisafe
 DAYS=${DAYS:-365}
-COMPONENTS=(airports-routes aircraft-maintenance flight-ops login rabbitmq keycloak)
+COMPONENTS=(airports-routes aircraft-maintenance flight-ops login rabbitmq keycloak entry)
 
 mkdir -p "$OUT"
 umask 077
@@ -58,6 +59,7 @@ DNS.4 = $name.$NAMESPACE.svc.cluster.local
 DNS.5 = *.$name.$NAMESPACE.svc.cluster.local
 DNS.6 = $name-local
 DNS.7 = localhost
+DNS.8 = $name-client.$NAMESPACE.svc.cluster.local
 EOF
   openssl x509 -req -sha256 -days "$DAYS" -in "$OUT/$name.csr" -CA "$OUT/ca.crt" -CAkey "$OUT/ca.key" \
     -CAcreateserial -extfile "$OUT/$name.ext" -out "$OUT/$name.crt" 2> /dev/null
