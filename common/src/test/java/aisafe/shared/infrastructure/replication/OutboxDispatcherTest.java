@@ -1,6 +1,7 @@
 package aisafe.shared.infrastructure.replication;
 
 import aisafe.shared.infrastructure.peers.PeerClient;
+import aisafe.shared.infrastructure.security.ServiceTokenException;
 import aisafe.shared.infrastructure.security.ServiceTokens;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -89,6 +90,20 @@ class OutboxDispatcherTest {
         verify(outbox, never()).delete(toAm2);
         verify(outbox).save(toAm2);
         assertEquals(1, toAm2.getAttempts());
+    }
+
+    @Test
+    void ensureACommandWaitsWhenThereIsNoServiceToken() {
+        ServiceTokens noToken = mock(ServiceTokens.class);
+        when(noToken.current()).thenThrow(new ServiceTokenException("Keycloak is down", null));
+        dispatcher = new OutboxDispatcher(outbox, new ReplicaRing("am-0", PEERS), peerClient, noToken);
+        OutboxEntry entry = entry(1, "am-1", "PUT");
+
+        assertDoesNotThrow(() -> dispatcher.deliverNow(List.of(entry)));
+
+        verifyNoInteractions(peerClient);
+        verify(outbox, never()).delete(entry);
+        assertEquals(0, entry.getAttempts());
     }
 
     @Test

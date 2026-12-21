@@ -108,6 +108,19 @@ class ServiceTokensTest {
     }
 
     @Test
+    void ensureWithoutATokenItFailsAtOnceForAMomentAndThenAsksAgain() {
+        ServiceTokens tokens = tokens();
+        status = 503;
+        assertThrows(ServiceTokenException.class, tokens::current);
+        assertThrows(ServiceTokenException.class, tokens::current);
+        assertEquals(1, requests.get());
+
+        status = 200;
+        later(tokens, 6);
+        assertEquals("token-2", tokens.current());
+    }
+
+    @Test
     void ensureAServiceWithoutIdentityDoesNotStart() {
         assertThrows(IllegalStateException.class,
                 () -> new ServiceTokens("", "flight-ops-0", "", "", "", "", InternalHttp.plain()));

@@ -53,6 +53,8 @@ public class ServiceTokens {
     private String token;
     private Instant renewAt = Instant.EPOCH;
     private Instant expiresAt = Instant.EPOCH;
+    /** Without a token to use, callers fail at once until then, in place of waiting for Keycloak in a queue. */
+    private Instant failUntil = Instant.EPOCH;
 
     /** HMAC tokens, as in Assignments 1 and 2. */
     public ServiceTokens(String secret, String nodeId) {
@@ -89,6 +91,9 @@ public class ServiceTokens {
         if (now.isBefore(renewAt)) {
             return token;
         }
+        if (now.isBefore(failUntil)) {
+            throw new ServiceTokenException("The authorisation server did not issue a service token a moment ago", null);
+        }
         try {
             Issued issued = issuer.get();
             token = issued.token();
@@ -96,6 +101,7 @@ public class ServiceTokens {
             renewAt = now.plus(issued.lifetime().multipliedBy(4).dividedBy(5));
         } catch (RestClientException e) {
             if (token == null || now.isAfter(expiresAt.minus(SAFETY_MARGIN))) {
+                failUntil = clock.instant().plus(RETRY_AFTER);
                 throw new ServiceTokenException("The authorisation server did not issue a service token", e);
             }
             log.warn("Service token not renewed, the current one is valid until {}: {}", expiresAt, e.getMessage());
