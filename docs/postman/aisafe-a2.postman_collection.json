@@ -12,6 +12,39 @@
       "item": [
         {
           "name": "Login as atcc",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "atcc",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
           "event": [
             {
               "listen": "test",
@@ -19,33 +52,47 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
-                  "pm.environment.set(\"atcc_token\", pm.response.json().token);"
+                  "pm.environment.set(\"atcc_token\", pm.response.json().access_token);"
                 ]
               }
             }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "https://{{login_vip}}/api/auth/login",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"atcc\",\n  \"password\": \"atcc123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
+          ]
         },
         {
           "name": "Login as operator",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "operator",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
           "event": [
             {
               "listen": "test",
@@ -53,33 +100,47 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
-                  "pm.environment.set(\"operator_token\", pm.response.json().token);"
+                  "pm.environment.set(\"operator_token\", pm.response.json().access_token);"
                 ]
               }
             }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "https://{{login_vip}}/api/auth/login",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"operator\",\n  \"password\": \"operator123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
+          ]
         },
         {
           "name": "Login as technician",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "technician",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
           "event": [
             {
               "listen": "test",
@@ -87,30 +148,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
-                  "pm.environment.set(\"technician_token\", pm.response.json().token);"
+                  "pm.environment.set(\"technician_token\", pm.response.json().access_token);"
                 ]
               }
             }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "https://{{login_vip}}/api/auth/login",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"technician\",\n  \"password\": \"technician123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
+          ]
         },
         {
           "name": "RabbitMQ management API, as the postman user",

@@ -14,24 +14,35 @@
           "name": "Login as atcc",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "https://{{login_vip}}/api/auth/login",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
             "auth": {
               "type": "noauth"
             },
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"atcc\",\n  \"password\": \"atcc123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "atcc",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
                 }
-              }
+              ]
             }
           },
           "event": [
@@ -41,8 +52,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
-                  "pm.environment.set(\"atcc_token\", pm.response.json().token);",
-                  "pm.test(\"token returned\", () => pm.expect(pm.response.json().token).to.be.a(\"string\"));"
+                  "pm.environment.set(\"atcc_token\", pm.response.json().access_token);"
                 ]
               }
             }
@@ -52,24 +62,35 @@
           "name": "Login as operator",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "https://{{login_vip}}/api/auth/login",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
             "auth": {
               "type": "noauth"
             },
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"operator\",\n  \"password\": \"operator123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "operator",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
                 }
-              }
+              ]
             }
           },
           "event": [
@@ -79,8 +100,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
-                  "pm.environment.set(\"operator_token\", pm.response.json().token);",
-                  "pm.test(\"token returned\", () => pm.expect(pm.response.json().token).to.be.a(\"string\"));"
+                  "pm.environment.set(\"operator_token\", pm.response.json().access_token);"
                 ]
               }
             }
@@ -90,24 +110,35 @@
           "name": "Login as technician",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "https://{{login_vip}}/api/auth/login",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
             "auth": {
               "type": "noauth"
             },
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"technician\",\n  \"password\": \"technician123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "technician",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
                 }
-              }
+              ]
             }
           },
           "event": [
@@ -117,8 +148,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
-                  "pm.environment.set(\"technician_token\", pm.response.json().token);",
-                  "pm.test(\"token returned\", () => pm.expect(pm.response.json().token).to.be.a(\"string\"));"
+                  "pm.environment.set(\"technician_token\", pm.response.json().access_token);"
                 ]
               }
             }
@@ -128,24 +158,35 @@
           "name": "Login as supervisor",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "https://{{login_vip}}/api/auth/login",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
             "auth": {
               "type": "noauth"
             },
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"supervisor\",\n  \"password\": \"supervisor123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "supervisor",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
                 }
-              }
+              ]
             }
           },
           "event": [
@@ -155,8 +196,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
-                  "pm.environment.set(\"supervisor_token\", pm.response.json().token);",
-                  "pm.test(\"token returned\", () => pm.expect(pm.response.json().token).to.be.a(\"string\"));"
+                  "pm.environment.set(\"supervisor_token\", pm.response.json().access_token);"
                 ]
               }
             }
@@ -2587,27 +2627,38 @@
           ]
         },
         {
-          "name": "Login through the virtual IP",
+          "name": "Login at Keycloak",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "https://{{login_vip}}/api/auth/login",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
             "auth": {
               "type": "noauth"
             },
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"atcc\",\n  \"password\": \"atcc123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "atcc",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
                 }
-              }
+              ]
             }
           },
           "event": [

@@ -14,24 +14,35 @@
           "name": "Login as atcc",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{login}}/api/auth/login",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
             "auth": {
               "type": "noauth"
             },
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"atcc\",\n  \"password\": \"atcc123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "atcc",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
                 }
-              }
+              ]
             }
           },
           "event": [
@@ -41,7 +52,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
-                  "pm.environment.set(\"atcc_token\", pm.response.json().token);"
+                  "pm.environment.set(\"atcc_token\", pm.response.json().access_token);"
                 ]
               }
             }
@@ -51,24 +62,35 @@
           "name": "Login as operator",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{login}}/api/auth/login",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
             "auth": {
               "type": "noauth"
             },
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"operator\",\n  \"password\": \"operator123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "operator",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
                 }
-              }
+              ]
             }
           },
           "event": [
@@ -78,7 +100,52 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
-                  "pm.environment.set(\"operator_token\", pm.response.json().token);"
+                  "pm.environment.set(\"operator_token\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token of the service flight-ops (Client Credentials)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "flight-ops",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{flight_ops_client_secret}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"service_token\", pm.response.json().access_token);"
                 ]
               }
             }
@@ -867,7 +934,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{atcc_token}}",
+                  "value": "{{service_token}}",
                   "type": "string"
                 }
               ]

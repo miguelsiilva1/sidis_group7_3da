@@ -1,0 +1,784 @@
+{
+  "info": {
+    "_postman_id": "387bd833-076a-40ee-9a83-57a092b58e90",
+    "name": "AISafe A3: security",
+    "description": "OAuth2 with Keycloak: tokens, roles, and calls between services (Assignment 3, WP4). Mutual TLS is checked by deploy/compose/check-tls.sh, since Postman reaches the services through the entry.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. Tokens issued by Keycloak",
+      "item": [
+        {
+          "name": "Login as admin",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "admin",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{admin_password}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"admin_token\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login as planner",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "planner",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"planner_token\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login as engineer",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "engineer",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"engineer_token\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login as auditor",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "auditor",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"auditor_token\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token of the service flight-ops (Client Credentials)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "flight-ops",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{flight_ops_client_secret}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().access_token;",
+                  "pm.environment.set(\"service_token\", token);",
+                  "const claims = t => JSON.parse(atob(t.split(\".\")[1].replace(/-/g, \"+\").replace(/_/g, \"/\")));",
+                  "pm.test(\"the user is the service itself\", () => pm.expect(claims(token).preferred_username).to.eql(\"service-account-flight-ops\"));",
+                  "pm.test(\"role SERVICE\", () => pm.expect(claims(token).realm_access.roles).to.include(\"SERVICE\"));",
+                  "pm.test(\"for the audience aisafe\", () => pm.expect([].concat(claims(token).aud)).to.include(\"aisafe\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wrong client secret: 401",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "flight-ops",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "wrong",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Every service validates the token by itself",
+      "item": [
+        {
+          "name": "No token: 403",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "https://{{ar_vip}}/api/routes/search",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token changed after it was signed: 403",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "https://{{ar_vip}}/api/routes/search",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{forged_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// The auditor turns itself into ADMIN; the signature no longer matches",
+                  "const [head, body, signature] = pm.environment.get(\"auditor_token\").split(\".\");",
+                  "const claims = JSON.parse(atob(body.replace(/-/g, \"+\").replace(/_/g, \"/\")));",
+                  "claims.realm_access.roles = [\"ADMIN\"];",
+                  "const changed = btoa(JSON.stringify(claims)).replace(/\\+/g, \"-\").replace(/\\//g, \"_\").replace(/=+$/, \"\");",
+                  "pm.environment.set(\"forged_token\", [head, changed, signature].join(\".\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token that says it needs no signature (alg none): 403",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "https://{{ar_vip}}/api/routes/search",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{unsigned_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.environment.get(\"auditor_token\").split(\".\")[1];",
+                  "const head = btoa(JSON.stringify({ alg: \"none\", typ: \"JWT\" })).replace(/=+$/, \"\");",
+                  "pm.environment.set(\"unsigned_token\", head + \".\" + body + \".\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "aircraft-maintenance accepts a token of Keycloak (admin): 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "https://{{am_vip}}/api/aircrafts",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "flight-ops accepts a token of Keycloak (admin): 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "https://{{fo_vip}}/api/flights?aircraftId=CS-TKA",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Roles of Assignment 3 (airports-routes)",
+      "item": [
+        {
+          "name": "AUDITOR reads the routes: 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "https://{{ar_vip}}/api/routes/search",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{auditor_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUDITOR changes nothing: 403",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "https://{{ar_vip}}/api/routes/LIS/OPO/deactivate",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{auditor_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AUDITOR deletes nothing: 403",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "https://{{ar_vip}}/api/routes/LIS/OPO",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{auditor_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FLIGHT_PLANNER reads the routes: 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "https://{{ar_vip}}/api/routes/LIS/OPO",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{planner_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FLIGHT_PLANNER does not manage airports: 403",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "https://{{ar_vip}}/api/airports/OPO",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{planner_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MAINTENANCE_ENGINEER has nothing to do here: 403",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "https://{{ar_vip}}/api/routes/search",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{engineer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Internal routes: only services, with their own token",
+      "item": [
+        {
+          "name": "ADMIN on an internal route: 403",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://{{node}}:{{ar_port_0}}/internal/routes/LIS/OPO",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403, not even an administrator\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "The service flight-ops on the same route: 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://{{node}}:{{ar_port_0}}/internal/routes/LIS/OPO",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{service_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"the route\", () => pm.expect(pm.response.json().originIataCode).to.eql(\"LIS\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Through the entry an internal route does not exist, even for a service: 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "https://{{ar_vip}}/internal/routes/LIS/OPO",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{service_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A service is not a user: 403 on the API",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "https://{{ar_vip}}/api/routes/search",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{service_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
