@@ -8,7 +8,6 @@ name: aisafe-a3
 
 x-service: &service
   networks: [aisafe]
-  depends_on: [keycloak, rabbitmq]
   mem_limit: 640m
 
 x-environment: &environment
@@ -24,11 +23,18 @@ x-aircraft-maintenance: &aircraft-maintenance
   <<: *service
   image: aisafe/aircraft-maintenance:a3
   build: { context: ../.., args: { SERVICE: aircraft-maintenance } }
+  depends_on:
+    keycloak: { condition: service_started }
+    rabbitmq: { condition: service_started }
+    postgres-aircraft-maintenance: { condition: service_healthy }
   volumes: ["./.run/tls/aircraft-maintenance:/tls:ro"]
 
 x-aircraft-maintenance-environment: &aircraft-maintenance-environment
   <<: *environment
   SEED_NODE: aircraft-maintenance-0
+  DB_URL: jdbc:postgresql://postgres-aircraft-maintenance.aisafe.svc.cluster.local:5432/aircraftmaintenance
+  DB_USERNAME: aircraft_maintenance
+  DB_PASSWORD: ${POSTGRES_AIRCRAFT_MAINTENANCE_PASSWORD}
   OAUTH2_CLIENT_ID: aircraft-maintenance
   OAUTH2_CLIENT_SECRET: ${AIRCRAFT_MAINTENANCE_CLIENT_SECRET:?run up.sh}
   RABBITMQ_USERNAME: aircraft-maintenance
@@ -42,11 +48,18 @@ x-airports-routes: &airports-routes
   <<: *service
   image: aisafe/airports-routes:a3
   build: { context: ../.., args: { SERVICE: airports-routes } }
+  depends_on:
+    keycloak: { condition: service_started }
+    rabbitmq: { condition: service_started }
+    postgres-airports-routes: { condition: service_healthy }
   volumes: ["./.run/tls/airports-routes:/tls:ro"]
 
 x-airports-routes-environment: &airports-routes-environment
   <<: *environment
   SEED_NODE: airports-routes-0
+  DB_URL: jdbc:postgresql://postgres-airports-routes.aisafe.svc.cluster.local:5432/airportsroutes
+  DB_USERNAME: airports_routes
+  DB_PASSWORD: ${POSTGRES_AIRPORTS_ROUTES_PASSWORD}
   OAUTH2_CLIENT_ID: airports-routes
   OAUTH2_CLIENT_SECRET: ${AIRPORTS_ROUTES_CLIENT_SECRET}
   RABBITMQ_USERNAME: airports-routes
@@ -60,11 +73,18 @@ x-flight-ops: &flight-ops
   <<: *service
   image: aisafe/flight-ops:a3
   build: { context: ../.., args: { SERVICE: flight-ops } }
+  depends_on:
+    keycloak: { condition: service_started }
+    rabbitmq: { condition: service_started }
+    postgres-flight-ops: { condition: service_healthy }
   volumes: ["./.run/tls/flight-ops:/tls:ro"]
 
 x-flight-ops-environment: &flight-ops-environment
   <<: *environment
   SEED_NODE: flight-ops-0
+  DB_URL: jdbc:postgresql://postgres-flight-ops.aisafe.svc.cluster.local:5432/flightops
+  DB_USERNAME: flight_ops
+  DB_PASSWORD: ${POSTGRES_FLIGHT_OPS_PASSWORD}
   OAUTH2_CLIENT_ID: flight-ops
   OAUTH2_CLIENT_SECRET: ${FLIGHT_OPS_CLIENT_SECRET}
   RABBITMQ_USERNAME: flight-ops
@@ -149,6 +169,51 @@ services:
     mem_limit: 512m
     networks: { aisafe: { aliases: [rabbitmq-client.aisafe.svc.cluster.local] } }
 
+  postgres-aircraft-maintenance:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: aircraftmaintenance
+      POSTGRES_USER: aircraft_maintenance
+      POSTGRES_PASSWORD: ${POSTGRES_AIRCRAFT_MAINTENANCE_PASSWORD}
+    volumes: [pg-aircraft-maintenance:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aircraft_maintenance -d aircraftmaintenance"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 256m
+    networks: { aisafe: { aliases: [postgres-aircraft-maintenance.aisafe.svc.cluster.local] } }
+
+  postgres-airports-routes:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: airportsroutes
+      POSTGRES_USER: airports_routes
+      POSTGRES_PASSWORD: ${POSTGRES_AIRPORTS_ROUTES_PASSWORD}
+    volumes: [pg-airports-routes:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airports_routes -d airportsroutes"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 256m
+    networks: { aisafe: { aliases: [postgres-airports-routes.aisafe.svc.cluster.local] } }
+
+  postgres-flight-ops:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: flightops
+      POSTGRES_USER: flight_ops
+      POSTGRES_PASSWORD: ${POSTGRES_FLIGHT_OPS_PASSWORD}
+    volumes: [pg-flight-ops:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flight_ops -d flightops"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 256m
+    networks: { aisafe: { aliases: [postgres-flight-ops.aisafe.svc.cluster.local] } }
+
   # The entry: HTTPS for clients, one port per service and (for the tests) one per replica.
   entry:
     image: nginx:1.29-alpine
@@ -165,3 +230,8 @@ services:
 
 networks:
   aisafe:
+
+volumes:
+  pg-aircraft-maintenance:
+  pg-airports-routes:
+  pg-flight-ops:

@@ -19,16 +19,15 @@ random() { openssl rand -hex 16; }
 mkdir -p "$RUN" && chmod 700 "$RUN"
 
 if [ ! -f "$RUN/secrets.env" ]; then
-  {
-    echo "KEYCLOAK_ADMIN_USERNAME=kcadmin"
-    for name in KEYCLOAK_ADMIN_PASSWORD AISAFE_ADMIN_PASSWORD AISAFE_USERS_PASSWORD \
-        AIRPORTS_ROUTES_CLIENT_SECRET AIRCRAFT_MAINTENANCE_CLIENT_SECRET FLIGHT_OPS_CLIENT_SECRET \
-        RABBITMQ_ADMIN_PASSWORD RABBITMQ_AIRCRAFT_MAINTENANCE_PASSWORD RABBITMQ_AIRPORTS_ROUTES_PASSWORD \
-        RABBITMQ_FLIGHT_OPS_PASSWORD RABBITMQ_POSTMAN_PASSWORD; do
-      echo "$name=$(random)"
-    done
-  } > "$RUN/secrets.env"
+  echo "KEYCLOAK_ADMIN_USERNAME=kcadmin" > "$RUN/secrets.env"
 fi
+for name in KEYCLOAK_ADMIN_PASSWORD AISAFE_ADMIN_PASSWORD AISAFE_USERS_PASSWORD \
+    AIRPORTS_ROUTES_CLIENT_SECRET AIRCRAFT_MAINTENANCE_CLIENT_SECRET FLIGHT_OPS_CLIENT_SECRET \
+    RABBITMQ_ADMIN_PASSWORD RABBITMQ_AIRCRAFT_MAINTENANCE_PASSWORD RABBITMQ_AIRPORTS_ROUTES_PASSWORD \
+    RABBITMQ_FLIGHT_OPS_PASSWORD RABBITMQ_POSTMAN_PASSWORD \
+    POSTGRES_AIRCRAFT_MAINTENANCE_PASSWORD POSTGRES_AIRPORTS_ROUTES_PASSWORD POSTGRES_FLIGHT_OPS_PASSWORD; do
+  grep -q "^${name}=" "$RUN/secrets.env" || echo "$name=$(random)" >> "$RUN/secrets.env"
+done
 # shellcheck source=/dev/null
 source "$RUN/secrets.env"
 
@@ -45,7 +44,7 @@ if [ "${1:-}" != --no-build ]; then
   compose build aircraft-maintenance-0 airports-routes-0 flight-ops-0
 fi
 
-compose up -d keycloak rabbitmq
+compose up -d keycloak rabbitmq postgres-aircraft-maintenance postgres-airports-routes postgres-flight-ops
 echo "Waiting for RabbitMQ and Keycloak"
 # As the user rabbitmq: as root, a first call before the broker is up would create its cookie as root
 ctl() { compose exec -T -u rabbitmq rabbitmq rabbitmqctl -q "$@"; }
