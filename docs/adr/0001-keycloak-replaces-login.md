@@ -18,9 +18,9 @@ with a secret shared by every service, and the replicas minted their own HMAC se
   roles = realm roles. The four `SecurityConfig`s did not change.
 - The A1 roles stay; the new ones are added. Where a new role means the same as an old one, the role
   hierarchy maps it (in airports-routes: FLIGHT_PLANNER inherits ATCC; AUDITOR is added to every GET).
-- During the transition the HMAC tokens are still accepted (`security.jwt.legacy-enabled=true`), so
-  replication with `ServiceTokens` keeps working. When the services move to Client Credentials, the
-  property goes to false and the login service is removed.
+- The services use Client Credentials for their own calls (ADR 0005). The HMAC tokens of the login
+  service are accepted only by a service that is given `JWT_SECRET`, which has no default; with
+  Keycloak it is not given. The login service is removed when the cluster's manifests use Keycloak.
 - Passwords and client secrets are `${...}` placeholders in the realm file, filled from the Secret
   `keycloak-realm`; `install.sh` generates them and keeps them only on the installer's computer.
 
@@ -36,5 +36,6 @@ with a secret shared by every service, and the replicas minted their own HMAC se
   write in the report; a production Keycloak would use PostgreSQL and `start`.
 - Issuer and JWK URL are configured apart (`security.oauth2.issuer-uri`, `security.oauth2.jwk-set-uri`):
   the issuer is the public address, the keys are fetched inside the cluster.
-- Still to do: Postman collections log in at Keycloak; the defaults with secrets in
-  `application.properties` and `Bootstrap` (login) have to leave the repository.
+- The Postman collections log in at Keycloak (`auth` in the environment).
+- Still to do: the cluster's manifests, and with them the removal of the login service and of the sample
+  passwords in its `Bootstrap`.

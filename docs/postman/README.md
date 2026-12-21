@@ -1,12 +1,12 @@
 # Postman: distributed tests
 
 `aisafe-distributed.postman_collection.json` tests the distributed AISafe end to end, against the
-cluster built by `deploy/setup.sh`: 86 requests, 199 checks. The collection of the monolith is in
+cluster built by `deploy/setup.sh`: 86 requests, 195 checks. The collection of the monolith is in
 [`docs_monolith/postman/`](../../docs_monolith/postman/psoft.postman_collection.json), kept for reference.
 
 | Folder                          | What it shows                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0. Setup                        | One login per role (through the login's virtual IP), and the 3 replicas of each service ready                                                                                                                                                                                                                                                                                  |
+| 0. Setup                        | One login per role (at Keycloak), and the 3 replicas of each service ready                                                                                                                                                                                                                                                                                  |
 | 1. Local access                 | Data held by the replica asked is answered by it, without asking its peers                                                                                                                                                                                                                                                                                                     |
 | 2. Forwarding between replicas  | An aircraft and a route created on replica 0, read on replica 1 (holds the copy) and on replica 2 (forwards: `X-Data-Node` names the replica that held it); an unknown aircraft or route gives 404 after asking every peer                                                                                                                                                     |
 | 3. Aggregation                  | The list holds the records of every replica; lists and reports (including route popularity, US214, which counts the flight copies of every replica) give the same data on the 3 replicas                                                                                                                                                                                       |
@@ -82,9 +82,8 @@ checks): the external API did not change.
 ## Assignment 2: airports-routes events, locally
 
 `aisafe-events.postman_collection.json` tests the events airports-routes publishes on RabbitMQ and
-its read model (CQRS) of routes, airports and flight copies: 44 requests, 102 checks. It runs against
-a local setup with the environment `aisafe-local-events.postman_environment.json` (replicas named
-`ar0`, `ar1`, `ar2`).
+its read model (CQRS) of routes, airports and flight copies: 45 requests, 103 checks. It runs against
+the local environment (`aisafe-local.postman_environment.json`).
 
 | Folder                                | What it shows                                                                                                                           |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -100,20 +99,28 @@ a local setup with the environment `aisafe-local-events.postman_environment.json
 
 The queues are read through the RabbitMQ management API (HTTP), since Postman does not speak AMQP.
 
-**Local setup** (from the repository root, after `./mvnw -pl airports-routes,login -am package -DskipTests`):
+**Running it:** the local environment below.
+
+## Assignment 3: everything on this computer, with TLS
+
+[`deploy/compose/`](../../deploy/compose/) starts three replicas of each service, Keycloak and RabbitMQ,
+with mutual TLS. It needs Docker (about 5 GB of memory), openssl and Node.js:
 
 ```sh
-docker run -d --name rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:3-management
-java -jar login/target/login-0.0.1-SNAPSHOT.jar &
-# 3 replicas in a ring; *.localtest.me resolves to 127.0.0.1, and its first label is the replica id
-PEERS=http://ar0.localtest.me:18090,http://ar1.localtest.me:18091,http://ar2.localtest.me:18092
-for i in 0 1 2; do
-  EVENTS_ENABLED=true NODE_ID=ar$i PORT=1809$i PEERS=$PEERS SEED_NODE=ar0 \
-    java -jar airports-routes/target/airports-routes-0.0.1-SNAPSHOT.jar &
-done
-newman run docs/postman/aisafe-events.postman_collection.json \
-  -e docs/postman/aisafe-local-events.postman_environment.json
+deploy/compose/up.sh      # certificates, secrets, images, containers
+deploy/compose/test.sh    # the TLS checks and the four collections, with newman
+deploy/compose/down.sh
 ```
 
-The RabbitMQ console is at http://127.0.0.1:15672 (guest/guest): the exchange, the queues and the
-messages can be seen there while the collection runs.
+`aisafe-a3-security.postman_collection.json` (21 requests, 25 checks) tests the tokens and roles:
+
+| Folder | What it shows |
+|---|---|
+| 0. Tokens issued by Keycloak | Logins; the token of the service flight-ops (Client Credentials), its role and audience; a wrong secret is refused |
+| 1. Every service validates the token by itself | No token, a changed token and an unsigned one are refused; the three services accept Keycloak's |
+| 2. Roles of Assignment 3 (airports-routes) | AUDITOR only reads, FLIGHT_PLANNER does what ATCC does, MAINTENANCE_ENGINEER has no access |
+| 3. Internal routes | An administrator gets 403 where the service flight-ops gets 200; through the entry they do not exist |
+
+In Postman, import `aisafe-local.postman_environment.json`, trust `deploy/pki/out/ca.crt` (Settings →
+Certificates) and fill the secret variables with the values of `deploy/compose/.run/secrets.env`. All the
+collections log in at Keycloak (`auth`), with the passwords in `users_password` and `admin_password`.

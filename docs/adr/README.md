@@ -9,3 +9,5 @@ group has not agreed on it yet.
 | [0002](0002-departure-slot-capacity.md) | Slot capacity kept by a unique constraint, not by locks | Proposed |
 | [0003](0003-certification-per-model.md) | "Certified for the category of the model" read as certified for the model | Accepted |
 | [0004](0004-container-images.md) | Multi-stage Dockerfile, non-root, next to Jib | Proposed |
+| [0005](0005-service-token-or-user-token.md) | Services call each other with their own token; only the same request keeps the user's | Accepted |
+| [0006](0006-mutual-tls.md) | Mutual TLS in the services, with a private CA made by a script | Accepted |
