@@ -42,7 +42,11 @@ EOF
 fi
 
 for name in "${COMPONENTS[@]}"; do
-  [ -f "$OUT/$name.crt" ] && continue
+  # One made before its present names were added is made again
+  if [ -f "$OUT/$name.crt" ]; then
+    names=$(openssl x509 -in "$OUT/$name.crt" -noout -text)
+    [[ $names == *"DNS:$name-client.$NAMESPACE"* ]] && continue
+  fi
   echo "Certificate for $name"
   openssl genrsa -out "$OUT/$name.key" 2048 2> /dev/null
   openssl req -new -sha256 -key "$OUT/$name.key" -subj "/CN=$name/O=AISafe SIDIS Group 7" -out "$OUT/$name.csr"
