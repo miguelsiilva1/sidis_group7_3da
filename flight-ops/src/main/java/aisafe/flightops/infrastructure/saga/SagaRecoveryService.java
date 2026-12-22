@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,19 +52,24 @@ public class SagaRecoveryService {
     @Transactional
     public void recoverStaleSagas() {
         OffsetDateTime threshold = OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(staleAfterSeconds);
-        List<SagaInstanceJpaEntity> stale = sagaRepository.findByStatusInAndUpdatedAtBefore(RECOVERABLE, threshold);
-        for (SagaInstanceJpaEntity saga : stale) {
+        List<SagaInstance> stale = sagaRepository.findByStatusInAndUpdatedAtBefore(RECOVERABLE, threshold);
+        for (SagaInstance saga : stale) {
             try (MDC.MDCCloseable ignored = MDC.putCloseable("sagaId", saga.getSagaId())) {
                 compensate(saga);
+            } catch (OptimisticLockingFailureException e) {
+                log.info("SFO Saga {} is being recovered by another replica", saga.getSagaId());
             }
         }
     }
 
-    void compensate(SagaInstanceJpaEntity saga) {
+    void compensate(SagaInstance saga) {
         log.warn("Recovering stale SFO Saga {} at step {} (flight {})",
                 saga.getSagaId(), saga.getCurrentStep(), saga.getFlightId());
         saga.setStatus(SagaStatus.COMPENSATING);
         saga.setRecoveryAttempts(saga.getRecoveryAttempts() + 1);
+        // Every replica looks for stale Sagas: the one whose save goes through compensates this one
+        saga.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
+        sagaRepository.save(saga);
 
         try {
             Long flightVersion = 2L;

@@ -5,16 +5,14 @@ import aisafe.flights.application.SlotReservationPort.SlotReservationResult;
 import aisafe.flights.domain.SagaStatus;
 import aisafe.flights.domain.SagaStep;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
 /**
- * Persists SFO Saga state in its own transaction ({@code REQUIRES_NEW}) so progress is committed
- * immediately after each step and survives a failure or rollback in later steps.
+ * Persists SFO Saga state in the database shared by the replicas, outside the transaction of the use
+ * case, so progress is committed immediately after each step and survives a failure in later steps.
  */
 @Service
 public class SagaStateService implements SagaStatePort {
@@ -28,18 +26,16 @@ public class SagaStateService implements SagaStatePort {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public boolean hasOverlappingInProgressSaga(String aircraftRegistration, OffsetDateTime departure, OffsetDateTime arrival) {
         return repository.findByAircraftRegistrationAndStatusIn(aircraftRegistration, ACTIVE_STATUSES).stream()
                 .anyMatch(s -> s.getDepartureDateTime().isBefore(arrival) && s.getArrivalDateTime().isAfter(departure));
     }
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void startSaga(String sagaId, String flightId, String aircraftRegistration, String aircraftModel,
                           String origin, String destination, OffsetDateTime departure, OffsetDateTime arrival) {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        SagaInstanceJpaEntity entity = new SagaInstanceJpaEntity();
+        SagaInstance entity = new SagaInstance();
         entity.setSagaId(sagaId);
         entity.setFlightId(flightId);
         entity.setAircraftRegistration(aircraftRegistration);
@@ -59,7 +55,6 @@ public class SagaStateService implements SagaStatePort {
     }
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markSlotReserved(String sagaId, SlotReservationResult slot) {
         repository.findById(sagaId).ifPresent(entity -> {
             entity.setT2SlotReserved(true);
@@ -73,7 +68,6 @@ public class SagaStateService implements SagaStatePort {
     }
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markAircraftReserved(String sagaId) {
         repository.findById(sagaId).ifPresent(entity -> {
             entity.setT3AircraftReserved(true);
@@ -84,7 +78,6 @@ public class SagaStateService implements SagaStatePort {
     }
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markCompleted(String sagaId) {
         repository.findById(sagaId).ifPresent(entity -> {
             entity.setStatus(SagaStatus.COMPLETED);
@@ -95,7 +88,6 @@ public class SagaStateService implements SagaStatePort {
     }
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markCompensating(String sagaId, SagaStep step, String reason) {
         repository.findById(sagaId).ifPresent(entity -> {
             entity.setStatus(SagaStatus.COMPENSATING);
@@ -107,7 +99,6 @@ public class SagaStateService implements SagaStatePort {
     }
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markCompensated(String sagaId, String reason) {
         repository.findById(sagaId).ifPresent(entity -> {
             entity.setStatus(SagaStatus.COMPENSATED);

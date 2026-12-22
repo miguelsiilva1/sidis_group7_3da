@@ -23,14 +23,15 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class SagaRecoveryServiceTest {
 
-    private static SagaInstanceJpaEntity staleSaga() {
+    private static SagaInstance staleSaga() {
         OffsetDateTime dep = OffsetDateTime.of(2026, 12, 22, 10, 0, 0, 0, ZoneOffset.UTC);
-        SagaInstanceJpaEntity saga = new SagaInstanceJpaEntity();
+        SagaInstance saga = new SagaInstance();
         saga.setSagaId("saga-1");
         saga.setFlightId("42");
         saga.setAircraftRegistration("CS-TPA");
@@ -59,7 +60,7 @@ class SagaRecoveryServiceTest {
         ObjectProvider<SlotReservationPort> slotProvider = mock(ObjectProvider.class);
         when(slotProvider.getIfAvailable()).thenReturn(slots);
 
-        SagaInstanceJpaEntity saga = staleSaga();
+        SagaInstance saga = staleSaga();
         ScheduledFlight flight = new ScheduledFlight(
                 42L, saga.getDepartureDateTime(), saga.getArrivalDateTime(),
                 FlightStatus.PENDING, new IataCode("OPO"), new IataCode("LIS"),
@@ -90,7 +91,7 @@ class SagaRecoveryServiceTest {
         ObjectProvider<SlotReservationPort> slotProvider = mock(ObjectProvider.class);
         when(slotProvider.getIfAvailable()).thenReturn(slots);
 
-        SagaInstanceJpaEntity saga = staleSaga();
+        SagaInstance saga = staleSaga();
         saga.setT3AircraftReserved(false);
         when(flightRepo.findById(42L)).thenReturn(Optional.empty());
         doThrow(new RuntimeException("broker down")).when(slots).releaseSlot("42");
@@ -101,6 +102,6 @@ class SagaRecoveryServiceTest {
         assertEquals(SagaStatus.COMPENSATING, saga.getStatus());
         assertEquals(SagaStep.COMPENSATE_T2, saga.getCurrentStep());
         assertEquals("broker down", saga.getLastError());
-        verify(sagaRepo).save(saga);
+        verify(sagaRepo, times(2)).save(saga); // claimed, then the failure
     }
 }

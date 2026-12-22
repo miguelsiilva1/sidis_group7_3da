@@ -1,6 +1,6 @@
--- Persistent state of every "Schedule Flight Operation" (SFO) Saga instance, so a replica
--- that restarts in the middle of a Saga can resume or compensate it. Standard SQL (works on
--- both H2 and PostgreSQL once the group moves the shared Saga store there).
+-- Persistent state of every "Schedule Flight Operation" (SFO) Saga instance, shared by the replicas
+-- of flight-ops, so any of them can compensate a Saga that another one left halfway. Written to run
+-- on PostgreSQL and on H2 in PostgreSQL mode (the local default and the tests).
 
 create table saga_instance (
     saga_id varchar(64) not null,
