@@ -1,16 +1,10 @@
-package aisafe.slots.infrastructure.persistence.jpa;
+package aisafe.slots.infrastructure.slotstore;
 
 import aisafe.airports.domain.IataCode;
 import aisafe.slots.domain.SlotReservation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,29 +18,24 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The capacity of an hour is kept by the database (unique airport, hour and slot number), also when
- * many requests arrive at the same time. Runs without the test transaction: saveIfFree commits on its own.
+ * many requests arrive at the same time. Checked on H2 in PostgreSQL mode (the local default) and on
+ * a real PostgreSQL (what the cluster runs).
  */
-@DataJpaTest
-@ActiveProfiles("jpa")
-@Import({SlotReservationJpaRepository.class, JpaSlotCapacities.class})
-@Transactional(propagation = Propagation.NOT_SUPPORTED)
-class SlotReservationJpaRepositoryTest {
+abstract class SlotStoreContract {
 
     private static final IataCode MAD = new IataCode("MAD");
     private static final Instant TEN = Instant.parse("2026-12-29T10:00:00Z");
 
-    @Autowired
-    private SlotReservationJpaRepository repository;
+    private SlotReservationJdbcRepository repository;
+    private JdbcSlotCapacities capacities;
 
-    @Autowired
-    private JpaSlotCapacities capacities;
-
-    @Autowired
-    private SpringDataDepartureSlotRepository rows;
+    abstract SlotDatabase database();
 
     @BeforeEach
     void empty() {
-        rows.deleteAll();
+        repository = new SlotReservationJdbcRepository(database());
+        capacities = new JdbcSlotCapacities(database(), 2);
+        repository.findAll().forEach(repository::delete);
     }
 
     @Test
@@ -102,6 +91,6 @@ class SlotReservationJpaRepositoryTest {
         pool.shutdown();
 
         assertEquals(capacity, reserved);
-        assertEquals(capacity, rows.count());
+        assertEquals(capacity, repository.count());
     }
 }

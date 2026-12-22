@@ -16,6 +16,7 @@ spec:
     - aircraft-maintenance-api
   dependsOn:
     - component:aircraft-maintenance
+    - resource:postgres-airports-routes
     - resource:rabbitmq
     - resource:keycloak
 ---
