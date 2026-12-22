@@ -23,20 +23,26 @@ prints these headers in the console.
 
 ## Running it
 
-The virtual IPs answer only with HTTPS, with a self-signed certificate (`deploy/entry.crt`, saved by
-`deploy/setup.sh`); the node ports of single replicas are plain HTTP.
+`deploy/test.sh` runs every collection against the cluster, with its addresses and passwords. By hand:
+the virtual IPs answer only with HTTPS, with a certificate of the group's CA (`deploy/entry.crt`, saved by
+`deploy/setup.sh`); the node ports of single replicas also ask the client for one (`deploy/pki/out/postman.crt`
+and `.key`).
 
 **Postman:** import both files, select the environment "AISafe k3s", and run the collection (or
 the folders in order). With a cluster other than the reference one, set `node` (any node's IP) and
 the virtual IPs in the environment to the values of `deploy/config.sh`. To trust the certificate:
-Settings → Certificates → CA certificates, select `deploy/entry.crt`.
+Settings → Certificates → CA certificates, select `deploy/entry.crt`; and add `postman.crt` and `postman.key` as
+the client certificate of the node.
 
 **Command line** ([newman](https://www.npmjs.com/package/newman)):
 
 ```sh
 newman run docs/postman/aisafe-distributed.postman_collection.json \
-  -e docs/postman/aisafe-k3s.postman_environment.json --ssl-extra-ca-certs deploy/entry.crt
+  -e docs/postman/aisafe-k3s.postman_environment.json --ssl-extra-ca-certs deploy/entry.crt \
+  --ssl-client-cert deploy/pki/out/postman.crt --ssl-client-key deploy/pki/out/postman.key
 ```
+
+The commands below need the same two `--ssl-client-` options.
 
 **Folder 8 with a replica really down:** run folders 0, 2 and 6, stop a replica, then run folder 8
 (and folder 9 once it is back). In Postman, the environment keeps the values between runs; with
@@ -122,5 +128,5 @@ deploy/compose/down.sh
 | 3. Internal routes | An administrator gets 403 where the service flight-ops gets 200; through the entry they do not exist |
 
 In Postman, import `aisafe-local.postman_environment.json`, trust `deploy/pki/out/ca.crt` (Settings →
-Certificates) and fill the secret variables with the values of `deploy/compose/.run/secrets.env`. All the
+Certificates), add `postman.crt` and `postman.key` of the same folder as the client certificate of `localhost`, and fill the secret variables with the values of `deploy/compose/.run/secrets.env`. All the
 collections log in at Keycloak (`auth`), with the passwords in `users_password` and `admin_password`.

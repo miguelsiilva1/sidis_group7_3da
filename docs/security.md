@@ -45,7 +45,8 @@ Spring profile `tls` (`application-tls.properties` in common):
 - health is also on port 9090, in plain HTTP and with nothing else, for the probes of Kubernetes.
 
 Clients do not need a certificate: they talk to the entry, which has one, and to Keycloak. The entry answers
-404 for `/internal/**` on a connection without a certificate. `deploy/test.sh tls` checks all this on the
+404 for `/internal/**` on a connection without a certificate. The ports of single replicas (308xx), for the tests,
+only accept clients with a certificate of the CA (`postman`). `deploy/test.sh tls` checks all this on the
 cluster. See
 [ADR 0006](adr/0006-mutual-tls.md).
 

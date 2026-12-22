@@ -31,6 +31,7 @@ done
 # shellcheck source=/dev/null
 source "$RUN/secrets.env"
 
+PKI=$HERE/../pki/out
 "$HERE/../pki/make-certs.sh"
 for name in "${SERVICES[@]}" "${SERVICES[@]/#/postgres-}" rabbitmq keycloak entry; do
   mkdir -p "$RUN/tls/$name"
@@ -56,16 +57,18 @@ done
 
 # One RabbitMQ user per service, which may only touch its own exchange and queues, the shared ones, and
 # the events of the services it reads: the same permissions as in the cluster (setup.sh)
+# The password goes by the input: in the command, others on this computer could see it
+add_user() { compose exec -T -u rabbitmq rabbitmq sh -c 'read -r password; rabbitmqctl -q add_user "$1" "$password"' sh "$1" <<< "$2" > /dev/null; }
 user() {   # user NAME PASSWORD EXCHANGES-IT-READS
   local own="$1\\..*|aisafe\\.commands|aisafe\\.dead-letter" reads=""
-  ctl list_users --no-table-headers | cut -f1 | grep -qx "$1" || ctl add_user "$1" "$2" > /dev/null
+  ctl list_users --no-table-headers | cut -f1 | grep -qx "$1" || add_user "$1" "$2"
   [ -z "$3" ] || reads="|($3)\\.events"
   ctl set_permissions -p / "$1" "^($own$reads)\$" "^($own|amq\\.default)\$" "^($own$reads|amq\\.rabbitmq\\.reply-to.*)\$"
 }
 user aircraft-maintenance "$RABBITMQ_AIRCRAFT_MAINTENANCE_PASSWORD" ""
 user airports-routes "$RABBITMQ_AIRPORTS_ROUTES_PASSWORD" "aircraft-maintenance"
 user flight-ops "$RABBITMQ_FLIGHT_OPS_PASSWORD" "aircraft-maintenance|airports-routes"
-ctl list_users --no-table-headers | cut -f1 | grep -qx postman || ctl add_user postman "$RABBITMQ_POSTMAN_PASSWORD" > /dev/null
+ctl list_users --no-table-headers | cut -f1 | grep -qx postman || add_user postman "$RABBITMQ_POSTMAN_PASSWORD"
 ctl set_permissions -p / postman '^postman\..*$' '^postman\..*$' '^(postman\..*|.*\.events)$'
 ctl set_user_tags postman management
 
@@ -74,7 +77,8 @@ echo "Waiting for the services"
 for port in 30810 30811 30812 30820 30821 30822 30830 30831 30832; do
   ready=no
   for _ in $(seq 90); do
-    curl -sf -o /dev/null "http://localhost:$port/actuator/health/readiness" && ready=yes && break
+    curl -sf --cacert "$PKI/ca.crt" --cert "$PKI/postman.crt" --key "$PKI/postman.key" \
+      -o /dev/null "https://localhost:$port/actuator/health/readiness" && ready=yes && break
     sleep 2
   done
   [ "$ready" = yes ] || { echo "The replica on port $port is not ready: see docker compose -p aisafe-a3 logs" >&2; exit 1; }

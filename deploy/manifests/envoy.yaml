@@ -7,7 +7,7 @@
 #   10446 -> RabbitMQ management (console and API)
 # Mutual TLS, only for the services' calls from inside the cluster (aircraft-maintenance-local, airports-routes-local):
 #   10081 -> aircraft-maintenance replicas   10082 -> airports-routes replicas
-# One replica each, for the tests: 30810-30812, 30820-30822, 30830-30832
+# Mutual TLS, one replica each, for the tests: 30810-30812, 30820-30822, 30830-30832
 static_resources:
   listeners:
     - name: aircraft-maintenance
@@ -255,8 +255,8 @@ static_resources:
                                     typed_config:
                                       "@type": type.googleapis.com/envoy.extensions.retry.host.previous_hosts.v3.PreviousHostsPredicate
                                 host_selection_retry_max_attempts: 3
-    # One port per replica, for the tests to choose it; the port is in the Host header. Plain HTTP on
-    # this side, as in Assignments 1 and 2; mutual TLS from here to the replica.
+    # One port per replica, for the tests to choose it; the port is in the Host header. Mutual TLS: only
+    # for who has a certificate of the CA, as they lead also to /internal (which still needs a service token).
     - name: replicas
       address: { socket_address: { address: 0.0.0.0, port_value: 30810 } }
       additional_addresses:
@@ -269,7 +269,8 @@ static_resources:
         - address: { socket_address: { address: 0.0.0.0, port_value: 30831 } }
         - address: { socket_address: { address: 0.0.0.0, port_value: 30832 } }
       filter_chains:
-        - filters:
+        - transport_socket: *internal_tls
+          filters:
             - name: envoy.filters.network.http_connection_manager
               typed_config:
                 "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager

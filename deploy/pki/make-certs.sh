@@ -10,16 +10,16 @@
 # for its Service names and for every replica behind its headless Service
 # (<name>-0.<name>.aisafe.svc.cluster.local, ...), and can act as server and as client, which is
 # what mutual TLS needs. "entry" is the entry of the system: clients see its certificate, and it shows
-# it to the services. Signatures are SHA-256 with RSA.
+# it to the services. "postman" is the client of the tests. Signatures are SHA-256 with RSA.
 #
-# CERT_IPS="192.168.1.220 ...": the virtual IPs, where clients reach the entry and Keycloak.
+# CERT_IPS="192.168.1.220 ...": the virtual IPs and the nodes, where clients reach the entry and Keycloak.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OUT=$HERE/out
 NAMESPACE=aisafe
 DAYS=${DAYS:-365}
-COMPONENTS=(airports-routes aircraft-maintenance flight-ops rabbitmq keycloak entry
+COMPONENTS=(airports-routes aircraft-maintenance flight-ops rabbitmq keycloak entry postman
   postgres-airports-routes postgres-aircraft-maintenance postgres-flight-ops)
 
 mkdir -p "$OUT"

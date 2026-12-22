@@ -315,6 +315,10 @@ certificates() {
   for vip in $VIP_AIRCRAFT_MAINTENANCE $VIP_AIRPORTS_ROUTES $VIP_FLIGHT_OPS $VIP_LOGIN $VIP_RABBITMQ; do
     [[ ! $vip =~ ^[0-9.]+$ ]] || ips+="$vip "
   done
+  # The nodes, for the ports of single replicas
+  for vip in "${NODE_IPS[@]}"; do
+    [[ ! $vip =~ ^[0-9.]+$ ]] || ips+="$vip "
+  done
   CERT_IPS=$ips "$DEPLOY_DIR/pki/make-certs.sh"
   for name in "${SERVICES[@]}" rabbitmq keycloak entry postgres-aircraft-maintenance postgres-airports-routes postgres-flight-ops; do
     secret_yaml aisafe "tls-$name" "tls.crt=$(cat "$out/$name.crt")" "tls.key=$(cat "$out/$name.key")" "ca.crt=$(cat "$out/ca.crt")"

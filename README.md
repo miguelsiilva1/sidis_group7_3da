@@ -154,7 +154,7 @@ Step by step, requirements and troubleshooting: [`deploy/README.md`](deploy/READ
 | -------------------- | ----------------------------------------------------------- |
 | Keycloak (tokens)    | `https://<VIP_LOGIN>/realms/aisafe/protocol/openid-connect/token` |
 | A service            | `https://<VIP of the service>/api/...`                      |
-| One replica directly | `http://<any node>:<30810-30812, 30820-30822, 30830-30832>` |
+| One replica directly | `https://<any node>:<30810-30812, 30820-30822, 30830-30832>`, with the certificate `deploy/pki/out/postman.crt` |
 | Swagger UI           | `/swagger-ui.html` of any replica                           |
 
 The virtual IPs answer only with HTTPS. Their certificates are signed by the group's CA, which

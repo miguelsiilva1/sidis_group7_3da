@@ -30,6 +30,15 @@ for target in aircraft-maintenance:8081 airports-routes:8082 flight-ops:8083; do
   check "$service with a certificate of our CA, no token" 403 "$(status "${mine[@]}" "$url")"
 done
 
+# From this computer: the port of one replica, which goes through the entry
+PKI=$HERE/../pki/out
+port() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 --cacert "$PKI/ca.crt" "$@" 2> /dev/null | sed 's/^[04]00$/refused/'; }
+replica=${REPLICA_HOST:-localhost}:30820/readyz
+check "the port of a replica without a certificate" refused "$(port "https://$replica")"
+check "the port of a replica with a certificate of another CA" refused "$(port --cert "$other/crt" --key "$other/key" "https://$replica")"
+check "the port of a replica in plain HTTP" refused "$(port "http://$replica")"
+check "the port of a replica with a certificate of our CA" 200 "$(port --cert "$PKI/postman.crt" --key "$PKI/postman.key" "https://$replica")"
+
 # "yes" when RabbitMQ answers AMQP: to anything else than AMQP, it says its version ("AMQP 0091") and closes
 amqp() {
   inside curl -s --http0.9 --max-time 5 --cacert /tls/ca.crt "$@" https://rabbitmq-client.aisafe.svc.cluster.local:5671 2> /dev/null \

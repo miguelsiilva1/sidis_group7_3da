@@ -666,7 +666,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_0}}/internal/routes/LIS/OPO",
+            "url": "https://{{node}}:{{ar_port_0}}/internal/routes/LIS/OPO",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -695,7 +695,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_0}}/internal/routes/LIS/OPO",
+            "url": "https://{{node}}:{{ar_port_0}}/internal/routes/LIS/OPO",
             "auth": {
               "type": "bearer",
               "bearer": [

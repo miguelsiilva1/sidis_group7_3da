@@ -207,7 +207,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_0}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{am_port_0}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -231,7 +231,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_1}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{am_port_1}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -255,7 +255,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{am_port_2}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -279,7 +279,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_0}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{ar_port_0}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -303,7 +303,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_1}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{ar_port_1}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -327,7 +327,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{ar_port_2}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -351,7 +351,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{fo_port_0}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{fo_port_0}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -375,7 +375,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{fo_port_1}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{fo_port_1}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -399,7 +399,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{fo_port_2}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{fo_port_2}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -429,7 +429,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_0}}/api/aircrafts/CS-TKA",
+            "url": "https://{{node}}:{{am_port_0}}/api/aircrafts/CS-TKA",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -461,7 +461,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_0}}/api/routes/LIS/OPO",
+            "url": "https://{{node}}:{{ar_port_0}}/api/routes/LIS/OPO",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -503,7 +503,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{am_port_0}}/api/aircrafts",
+            "url": "https://{{node}}:{{am_port_0}}/api/aircrafts",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -556,7 +556,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_1}}/api/aircrafts/{{registration}}",
+            "url": "https://{{node}}:{{am_port_1}}/api/aircrafts/{{registration}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -587,7 +587,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircrafts/{{registration}}",
+            "url": "https://{{node}}:{{am_port_2}}/api/aircrafts/{{registration}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -620,7 +620,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircrafts/ZZ-QQQ",
+            "url": "https://{{node}}:{{am_port_2}}/api/aircrafts/ZZ-QQQ",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -650,7 +650,7 @@
           "request": {
             "method": "DELETE",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_0}}/api/routes/OPO/LHR",
+            "url": "https://{{node}}:{{ar_port_0}}/api/routes/OPO/LHR",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -684,7 +684,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{ar_port_0}}/api/routes",
+            "url": "https://{{node}}:{{ar_port_0}}/api/routes",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -722,7 +722,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/api/routes/OPO/LHR",
+            "url": "https://{{node}}:{{ar_port_2}}/api/routes/OPO/LHR",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -754,7 +754,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/api/routes/ZZZ/YYY",
+            "url": "https://{{node}}:{{ar_port_2}}/api/routes/ZZZ/YYY",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -822,7 +822,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_0}}/api/aircrafts?size=1",
+            "url": "https://{{node}}:{{am_port_0}}/api/aircrafts?size=1",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -854,7 +854,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_1}}/api/aircrafts?size=1",
+            "url": "https://{{node}}:{{am_port_1}}/api/aircrafts?size=1",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -886,7 +886,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircrafts?size=1",
+            "url": "https://{{node}}:{{am_port_2}}/api/aircrafts?size=1",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -918,7 +918,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_0}}/api/maintenance/records/cost/aircraft/CS-TKA",
+            "url": "https://{{node}}:{{am_port_0}}/api/maintenance/records/cost/aircraft/CS-TKA",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -950,7 +950,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_1}}/api/maintenance/records/cost/aircraft/CS-TKA",
+            "url": "https://{{node}}:{{am_port_1}}/api/maintenance/records/cost/aircraft/CS-TKA",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -982,7 +982,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/api/maintenance/records/cost/aircraft/CS-TKA",
+            "url": "https://{{node}}:{{am_port_2}}/api/maintenance/records/cost/aircraft/CS-TKA",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1014,7 +1014,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_0}}/api/maintenance/records/hours",
+            "url": "https://{{node}}:{{am_port_0}}/api/maintenance/records/hours",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1046,7 +1046,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_1}}/api/maintenance/records/hours",
+            "url": "https://{{node}}:{{am_port_1}}/api/maintenance/records/hours",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1078,7 +1078,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/api/maintenance/records/hours",
+            "url": "https://{{node}}:{{am_port_2}}/api/maintenance/records/hours",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1110,7 +1110,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_0}}/api/routes/search?size=1000",
+            "url": "https://{{node}}:{{ar_port_0}}/api/routes/search?size=1000",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1142,7 +1142,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_1}}/api/routes/search?size=1000",
+            "url": "https://{{node}}:{{ar_port_1}}/api/routes/search?size=1000",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1174,7 +1174,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/api/routes/search?size=1000",
+            "url": "https://{{node}}:{{ar_port_2}}/api/routes/search?size=1000",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1206,7 +1206,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_0}}/api/routes?status=active&sortBy=popularity",
+            "url": "https://{{node}}:{{ar_port_0}}/api/routes?status=active&sortBy=popularity",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1238,7 +1238,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_1}}/api/routes?status=active&sortBy=popularity",
+            "url": "https://{{node}}:{{ar_port_1}}/api/routes?status=active&sortBy=popularity",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1270,7 +1270,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/api/routes?status=active&sortBy=popularity",
+            "url": "https://{{node}}:{{ar_port_2}}/api/routes?status=active&sortBy=popularity",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1313,7 +1313,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircraftModels",
+            "url": "https://{{node}}:{{am_port_2}}/api/aircraftModels",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1351,7 +1351,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_0}}/api/aircraftModels/{{model}}",
+            "url": "https://{{node}}:{{am_port_0}}/api/aircraftModels/{{model}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1382,7 +1382,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_1}}/api/aircraftModels/{{model}}",
+            "url": "https://{{node}}:{{am_port_1}}/api/aircraftModels/{{model}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1413,7 +1413,7 @@
           "request": {
             "method": "DELETE",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_1}}/api/airports/FAO",
+            "url": "https://{{node}}:{{ar_port_1}}/api/airports/FAO",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1447,7 +1447,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{ar_port_1}}/api/airports",
+            "url": "https://{{node}}:{{ar_port_1}}/api/airports",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1485,7 +1485,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_0}}/api/airports/FAO",
+            "url": "https://{{node}}:{{ar_port_0}}/api/airports/FAO",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1516,7 +1516,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/api/airports/FAO",
+            "url": "https://{{node}}:{{ar_port_2}}/api/airports/FAO",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1769,7 +1769,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{am_port_1}}/api/aircrafts",
+            "url": "https://{{node}}:{{am_port_1}}/api/aircrafts",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1825,7 +1825,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{fo_port_0}}/api/flights",
+            "url": "https://{{node}}:{{fo_port_0}}/api/flights",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1871,7 +1871,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{fo_port_1}}/api/flights",
+            "url": "https://{{node}}:{{fo_port_1}}/api/flights",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1917,7 +1917,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{fo_port_2}}/api/flights",
+            "url": "https://{{node}}:{{fo_port_2}}/api/flights",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1958,7 +1958,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{fo_port_0}}/api/flights?aircraftId={{flight_aircraft}}",
+            "url": "https://{{node}}:{{fo_port_0}}/api/flights?aircraftId={{flight_aircraft}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1995,7 +1995,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{fo_port_1}}/api/flights?aircraftId={{flight_aircraft}}",
+            "url": "https://{{node}}:{{fo_port_1}}/api/flights?aircraftId={{flight_aircraft}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2032,7 +2032,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{fo_port_2}}/api/flights?aircraftId={{flight_aircraft}}",
+            "url": "https://{{node}}:{{fo_port_2}}/api/flights?aircraftId={{flight_aircraft}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2110,7 +2110,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{fo_port_2}}/api/flights",
+            "url": "https://{{node}}:{{fo_port_2}}/api/flights",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2539,7 +2539,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircrafts/CS-TKA",
+            "url": "https://{{node}}:{{am_port_2}}/api/aircrafts/CS-TKA",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2569,7 +2569,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircrafts/{{registration}}",
+            "url": "https://{{node}}:{{am_port_2}}/api/aircrafts/{{registration}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2678,7 +2678,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/api/routes/OPO/LHR",
+            "url": "https://{{node}}:{{ar_port_2}}/api/routes/OPO/LHR",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2740,7 +2740,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{fo_port_2}}/api/flights?aircraftId={{flight_aircraft}}",
+            "url": "https://{{node}}:{{fo_port_2}}/api/flights?aircraftId={{flight_aircraft}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2782,7 +2782,7 @@
           "request": {
             "method": "DELETE",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircrafts/{{registration}}",
+            "url": "https://{{node}}:{{am_port_2}}/api/aircrafts/{{registration}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2811,7 +2811,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_0}}/api/aircrafts/{{registration}}",
+            "url": "https://{{node}}:{{am_port_0}}/api/aircrafts/{{registration}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2840,7 +2840,7 @@
           "request": {
             "method": "DELETE",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/api/routes/OPO/LHR",
+            "url": "https://{{node}}:{{ar_port_2}}/api/routes/OPO/LHR",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2869,7 +2869,7 @@
           "request": {
             "method": "DELETE",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/api/airports/FAO",
+            "url": "https://{{node}}:{{ar_port_2}}/api/airports/FAO",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2898,7 +2898,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_0}}/api/airports/FAO",
+            "url": "https://{{node}}:{{ar_port_0}}/api/airports/FAO",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2927,7 +2927,7 @@
           "request": {
             "method": "DELETE",
             "header": [],
-            "url": "http://{{node}}:{{am_port_1}}/api/aircraftModels/{{model}}",
+            "url": "https://{{node}}:{{am_port_1}}/api/aircraftModels/{{model}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2956,7 +2956,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_0}}/api/aircraftModels/{{model}}",
+            "url": "https://{{node}}:{{am_port_0}}/api/aircraftModels/{{model}}",
             "auth": {
               "type": "bearer",
               "bearer": [

@@ -90,7 +90,8 @@ deploy/teardown.sh       # deletes the container and its data
 ```
 
 The addresses are `https://localhost:10441` (aircraft-maintenance), `10442` (airports-routes), `10443`
-(flight-ops), `10445` (Keycloak) and `10446` (RabbitMQ), and `http://localhost:308xx` for one replica. `deploy/compose`
+(flight-ops), `10445` (Keycloak) and `10446` (RabbitMQ), and `https://localhost:308xx` for one replica (only
+with a certificate of the group's CA, such as `deploy/pki/out/postman.crt`). `deploy/compose`
 uses the same ports: only one of the two at a time. `kubectl` runs inside:
 `docker exec aisafe-k3s kubectl -n aisafe get pods`.
 

@@ -272,7 +272,8 @@ On the running cluster: [HTTPS on a virtual IP, plain HTTP refused](screenshots/
   replica, the uniqueness check can still find the old route on a peer.
 - **The certificates come from the group's own CA**: every client has to trust `deploy/entry.crt`; in
   production it would come from a certificate authority the clients already trust.
-- **The node ports for tests** (one replica directly) are plain HTTP from the client to the entry.
+- **The node ports for tests** (one replica directly) also lead to `/internal/**`: they are only for who has a
+  certificate of the group's CA, and the token is still checked.
 - **Last writer wins** depends on the clocks of the VMs being synchronised (NTP); of two concurrent
   changes to the same record, one is lost without warning.
 - **Uniqueness during a partition** is best effort (section 8).

@@ -649,7 +649,7 @@
                 "value": "Bearer {{atcc_token}}"
               }
             ],
-            "url": "http://{{node}}:{{am_port_1}}/api/aircrafts",
+            "url": "https://{{node}}:{{am_port_1}}/api/aircrafts",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"registrationNumber\": \"{{a2_aircraft}}\",\n  \"modelName\": \"Airbus A320neo\",\n  \"manufacturingDate\": \"2022-04-01\",\n  \"seatCapacity\": 160,\n  \"range\": 5500.0,\n  \"status\": \"AVAILABLE\",\n  \"features\": [\n    \"WiFi\"\n  ]\n}",
@@ -752,7 +752,7 @@
                 "value": "Bearer {{atcc_token}}"
               }
             ],
-            "url": "http://{{node}}:{{am_port_0}}/api/aircrafts/{{a2_aircraft}}"
+            "url": "https://{{node}}:{{am_port_0}}/api/aircrafts/{{a2_aircraft}}"
           }
         },
         {
@@ -781,7 +781,7 @@
                 "value": "Bearer {{atcc_token}}"
               }
             ],
-            "url": "http://{{node}}:{{am_port_0}}/api/aircrafts?size=1000"
+            "url": "https://{{node}}:{{am_port_0}}/api/aircrafts?size=1000"
           }
         },
         {
@@ -810,7 +810,7 @@
                 "value": "Bearer {{atcc_token}}"
               }
             ],
-            "url": "http://{{node}}:{{am_port_1}}/api/aircrafts?size=1000"
+            "url": "https://{{node}}:{{am_port_1}}/api/aircrafts?size=1000"
           }
         },
         {
@@ -839,7 +839,7 @@
                 "value": "Bearer {{atcc_token}}"
               }
             ],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircrafts?size=1000"
+            "url": "https://{{node}}:{{am_port_2}}/api/aircrafts?size=1000"
           }
         }
       ]
@@ -1096,7 +1096,7 @@
                 "value": "Bearer {{atcc_token}}"
               }
             ],
-            "url": "http://{{node}}:{{fo_port_0}}/api/flights?aircraftId={{a2_aircraft}}"
+            "url": "https://{{node}}:{{fo_port_0}}/api/flights?aircraftId={{a2_aircraft}}"
           }
         },
         {
@@ -1124,7 +1124,7 @@
                 "value": "Bearer {{atcc_token}}"
               }
             ],
-            "url": "http://{{node}}:{{fo_port_1}}/api/flights?aircraftId={{a2_aircraft}}"
+            "url": "https://{{node}}:{{fo_port_1}}/api/flights?aircraftId={{a2_aircraft}}"
           }
         },
         {
@@ -1152,7 +1152,7 @@
                 "value": "Bearer {{atcc_token}}"
               }
             ],
-            "url": "http://{{node}}:{{fo_port_2}}/api/flights?aircraftId={{a2_aircraft}}"
+            "url": "https://{{node}}:{{fo_port_2}}/api/flights?aircraftId={{a2_aircraft}}"
           }
         },
         {
@@ -1233,7 +1233,7 @@
                 "value": "Bearer {{operator_token}}"
               }
             ],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircrafts/{{a2_aircraft}}"
+            "url": "https://{{node}}:{{am_port_2}}/api/aircrafts/{{a2_aircraft}}"
           }
         },
         {
@@ -1265,7 +1265,7 @@
                 "value": "\"{{a2_version}}\""
               }
             ],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircrafts/{{a2_aircraft}}",
+            "url": "https://{{node}}:{{am_port_2}}/api/aircrafts/{{a2_aircraft}}",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"status\": \"UNDER_MAINTENANCE\"\n}",
@@ -1368,7 +1368,7 @@
                 "value": "Bearer {{atcc_token}}"
               }
             ],
-            "url": "http://{{node}}:{{am_port_0}}/api/aircrafts?size=1000"
+            "url": "https://{{node}}:{{am_port_0}}/api/aircrafts?size=1000"
           }
         },
         {
