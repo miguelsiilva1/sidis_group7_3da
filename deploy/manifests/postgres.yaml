@@ -5,7 +5,8 @@
 #   postgres-airports-routes:5432        departure_slots   the departure slots of step T2 (ADR 0002)
 #   postgres-flight-ops:5432             sagas             the state of the SFO Sagas (WP1 a)
 #
-# Inside the cluster only. Their structure is made by the services themselves (Flyway). Applied by
+# Inside the cluster only, with TLS: each has a certificate of the group's CA (Secret tls-postgres-...),
+# which the services check (sslmode=verify-full). Their structure is made by the services themselves (Flyway). Applied by
 # deploy/setup.sh before the services; the passwords (Secret aisafe-postgres) are made by setup.sh,
 # never stored here.
 apiVersion: v1
@@ -33,10 +34,17 @@ spec:
     metadata:
       labels: { app: postgres-aircraft-maintenance }
     spec:
+      # PostgreSQL only takes a private key that nobody else can read: root's, readable by its group (70)
+      securityContext:
+        fsGroup: 70
+      volumes:
+        - name: tls
+          secret: { secretName: tls-postgres-aircraft-maintenance, defaultMode: 0440 }
       containers:
         - name: postgres
           image: postgres:18-alpine
-          args: [-c, shared_buffers=32MB, -c, max_connections=30]
+          args: [-c, shared_buffers=32MB, -c, max_connections=30, -c, ssl=on,
+                 -c, ssl_cert_file=/tls/tls.crt, -c, ssl_key_file=/tls/tls.key]
           ports:
             - containerPort: 5432
           env:
@@ -50,6 +58,7 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql
+            - { name: tls, mountPath: /tls, readOnly: true }
           resources:
             requests: { memory: 128Mi, cpu: 100m }
             limits: { memory: 192Mi }
@@ -94,10 +103,17 @@ spec:
     metadata:
       labels: { app: postgres-airports-routes }
     spec:
+      # PostgreSQL only takes a private key that nobody else can read: root's, readable by its group (70)
+      securityContext:
+        fsGroup: 70
+      volumes:
+        - name: tls
+          secret: { secretName: tls-postgres-airports-routes, defaultMode: 0440 }
       containers:
         - name: postgres
           image: postgres:18-alpine
-          args: [-c, shared_buffers=32MB, -c, max_connections=30]
+          args: [-c, shared_buffers=32MB, -c, max_connections=30, -c, ssl=on,
+                 -c, ssl_cert_file=/tls/tls.crt, -c, ssl_key_file=/tls/tls.key]
           ports:
             - containerPort: 5432
           env:
@@ -111,6 +127,7 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql
+            - { name: tls, mountPath: /tls, readOnly: true }
           resources:
             requests: { memory: 128Mi, cpu: 100m }
             limits: { memory: 192Mi }
@@ -155,10 +172,17 @@ spec:
     metadata:
       labels: { app: postgres-flight-ops }
     spec:
+      # PostgreSQL only takes a private key that nobody else can read: root's, readable by its group (70)
+      securityContext:
+        fsGroup: 70
+      volumes:
+        - name: tls
+          secret: { secretName: tls-postgres-flight-ops, defaultMode: 0440 }
       containers:
         - name: postgres
           image: postgres:18-alpine
-          args: [-c, shared_buffers=32MB, -c, max_connections=30]
+          args: [-c, shared_buffers=32MB, -c, max_connections=30, -c, ssl=on,
+                 -c, ssl_cert_file=/tls/tls.crt, -c, ssl_key_file=/tls/tls.key]
           ports:
             - containerPort: 5432
           env:
@@ -172,6 +196,7 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql
+            - { name: tls, mountPath: /tls, readOnly: true }
           resources:
             requests: { memory: 128Mi, cpu: 100m }
             limits: { memory: 192Mi }

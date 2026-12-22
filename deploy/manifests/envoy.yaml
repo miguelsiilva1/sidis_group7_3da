@@ -1,17 +1,30 @@
 # Configuration of the entry (Envoy), one per VM: each virtual IP leads to the entry of the VM
 # that announces it, which sends each request to a ready replica and, when that replica does not
-# answer, to another one. Loaded into the ConfigMap "entry" by deploy/setup.sh.
-# HTTPS, behind the virtual IPs (certificate in the Secret "entry-tls", made by deploy/setup.sh):
-#   10441 -> aircraft-maintenance replicas   10442 -> airports-routes replicas   10443 -> flight-ops replicas   10445 -> logins
+# answer, to another one. Loaded into the ConfigMap "entry" by deploy/setup.sh. Its certificate (Secret
+# tls-entry, of the group's CA) is what clients see, and what it shows to the replicas (mutual TLS).
+# HTTPS, behind the virtual IPs:
+#   10441 -> aircraft-maintenance replicas   10442 -> airports-routes replicas   10443 -> flight-ops replicas
 #   10446 -> RabbitMQ management (console and API)
-# Plain HTTP, only for the services' calls from inside the cluster (aircraft-maintenance-local, airports-routes-local):
+# Mutual TLS, only for the services' calls from inside the cluster (aircraft-maintenance-local, airports-routes-local):
 #   10081 -> aircraft-maintenance replicas   10082 -> airports-routes replicas
+# One replica each, for the tests: 30810-30812, 30820-30822, 30830-30832
 static_resources:
   listeners:
     - name: aircraft-maintenance
       address: { socket_address: { address: 0.0.0.0, port_value: 10081 } }
       filter_chains:
-        - filters: &aircraft_maintenance
+        - transport_socket: &internal_tls
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              require_client_certificate: true
+              common_tls_context:
+                tls_params: { tls_minimum_protocol_version: TLSv1_2 }
+                tls_certificates: &certificate
+                  - certificate_chain: { filename: /etc/entry-tls/tls.crt }
+                    private_key: { filename: /etc/entry-tls/tls.key }
+                validation_context: { trusted_ca: { filename: /etc/entry-tls/ca.crt } }
+          filters: &aircraft_maintenance
             - name: envoy.filters.network.http_connection_manager
               typed_config:
                 "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
@@ -42,11 +55,13 @@ static_resources:
                       request_headers_to_add:
                         - header: { key: X-Correlation-Id, value: "%REQ(X-REQUEST-ID)%" }
                           append_action: ADD_IF_ABSENT
+                        # The links in the answers keep the address, and the port, that the client used
+                        - { header: { key: X-Forwarded-Host, value: "%REQ(:AUTHORITY)%" }, append_action: OVERWRITE_IF_EXISTS_OR_ADD }
                       routes:
                           # Through the virtual IPs (HTTPS) clients reach only the API: the routes between
                           # services and replicas (/internal) and the database console answer 404. The calls
-                          # from inside the cluster come in plain HTTP (10081, 10082) and still pass.
-                          - match: { prefix: "/internal", headers: [{ name: x-forwarded-proto, string_match: { exact: https } }] }
+                          # from inside the cluster (10081, 10082) show a certificate and still pass.
+                          - match: { prefix: "/internal", tls_context: { presented: false } }
                             direct_response: { status: 404 }
                           - match: { prefix: "/h2-console" }
                             direct_response: { status: 404 }
@@ -88,13 +103,12 @@ static_resources:
               "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
               common_tls_context:
                 tls_params: { tls_minimum_protocol_version: TLSv1_2 }
-                tls_certificates:
-                  - certificate_chain: { filename: /etc/entry-tls/tls.crt }
-                    private_key: { filename: /etc/entry-tls/tls.key }
+                tls_certificates: *certificate
     - name: airports-routes
       address: { socket_address: { address: 0.0.0.0, port_value: 10082 } }
       filter_chains:
-        - filters: &airports_routes
+        - transport_socket: *internal_tls
+          filters: &airports_routes
             - name: envoy.filters.network.http_connection_manager
               typed_config:
                 "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
@@ -125,11 +139,13 @@ static_resources:
                       request_headers_to_add:
                         - header: { key: X-Correlation-Id, value: "%REQ(X-REQUEST-ID)%" }
                           append_action: ADD_IF_ABSENT
+                        # The links in the answers keep the address, and the port, that the client used
+                        - { header: { key: X-Forwarded-Host, value: "%REQ(:AUTHORITY)%" }, append_action: OVERWRITE_IF_EXISTS_OR_ADD }
                       routes:
                           # Through the virtual IPs (HTTPS) clients reach only the API: the routes between
                           # services and replicas (/internal) and the database console answer 404. The calls
-                          # from inside the cluster come in plain HTTP (10081, 10082) and still pass.
-                          - match: { prefix: "/internal", headers: [{ name: x-forwarded-proto, string_match: { exact: https } }] }
+                          # from inside the cluster (10081, 10082) show a certificate and still pass.
+                          - match: { prefix: "/internal", tls_context: { presented: false } }
                             direct_response: { status: 404 }
                           - match: { prefix: "/h2-console" }
                             direct_response: { status: 404 }
@@ -202,11 +218,13 @@ static_resources:
                       request_headers_to_add:
                         - header: { key: X-Correlation-Id, value: "%REQ(X-REQUEST-ID)%" }
                           append_action: ADD_IF_ABSENT
+                        # The links in the answers keep the address, and the port, that the client used
+                        - { header: { key: X-Forwarded-Host, value: "%REQ(:AUTHORITY)%" }, append_action: OVERWRITE_IF_EXISTS_OR_ADD }
                       routes:
                           # Through the virtual IPs (HTTPS) clients reach only the API: the routes between
                           # services and replicas (/internal) and the database console answer 404. The calls
-                          # from inside the cluster come in plain HTTP (10081, 10082) and still pass.
-                          - match: { prefix: "/internal", headers: [{ name: x-forwarded-proto, string_match: { exact: https } }] }
+                          # from inside the cluster (10081, 10082) show a certificate and still pass.
+                          - match: { prefix: "/internal", tls_context: { presented: false } }
                             direct_response: { status: 404 }
                           - match: { prefix: "/h2-console" }
                             direct_response: { status: 404 }
@@ -237,92 +255,131 @@ static_resources:
                                     typed_config:
                                       "@type": type.googleapis.com/envoy.extensions.retry.host.previous_hosts.v3.PreviousHostsPredicate
                                 host_selection_retry_max_attempts: 3
-    # HTTPS only: nothing inside the cluster calls login through the entry.
-    - name: login
-      address: { socket_address: { address: 0.0.0.0, port_value: 10445 } }
+    # One port per replica, for the tests to choose it; the port is in the Host header. Plain HTTP on
+    # this side, as in Assignments 1 and 2; mutual TLS from here to the replica.
+    - name: replicas
+      address: { socket_address: { address: 0.0.0.0, port_value: 30810 } }
+      additional_addresses:
+        - address: { socket_address: { address: 0.0.0.0, port_value: 30811 } }
+        - address: { socket_address: { address: 0.0.0.0, port_value: 30812 } }
+        - address: { socket_address: { address: 0.0.0.0, port_value: 30820 } }
+        - address: { socket_address: { address: 0.0.0.0, port_value: 30821 } }
+        - address: { socket_address: { address: 0.0.0.0, port_value: 30822 } }
+        - address: { socket_address: { address: 0.0.0.0, port_value: 30830 } }
+        - address: { socket_address: { address: 0.0.0.0, port_value: 30831 } }
+        - address: { socket_address: { address: 0.0.0.0, port_value: 30832 } }
       filter_chains:
-        - transport_socket: *tls
-          filters:
+        - filters:
             - name: envoy.filters.network.http_connection_manager
               typed_config:
                 "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
-                stat_prefix: login
+                stat_prefix: replicas
                 use_remote_address: true
-                # One JSON line per request, for the demo dashboard (deploy/dashboard/): which replica
-                # answered, after how many attempts, and the request's correlation id.
-                access_log:
-                  - name: envoy.access_loggers.stdout
-                    typed_config:
-                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
-                      log_format: { json_format: { k: "request", svc: "login", t: "%START_TIME(%Y-%m-%dT%H:%M:%S.%3fZ)%", corr: "%REQ(X-CORRELATION-ID)%", rid: "%REQ(X-REQUEST-ID)%", m: "%REQ(:METHOD)%", p: "%REQ(X-ENVOY-ORIGINAL-PATH?:PATH)%", code: "%RESPONSE_CODE%", flags: "%RESPONSE_FLAGS%", up: "%UPSTREAM_HOST%", n: "%UPSTREAM_REQUEST_ATTEMPT_COUNT%", ms: "%DURATION%", from: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%" } }
                 http_filters:
                   - name: envoy.filters.http.router
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
-                      # And one per attempt: a replica that failed before another one answered.
-                      upstream_log:
-                        - name: envoy.access_loggers.stdout
-                          typed_config:
-                            "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
-                            log_format: { json_format: { k: "attempt", svc: "login", t: "%START_TIME(%Y-%m-%dT%H:%M:%S.%3fZ)%", corr: "%REQ(X-CORRELATION-ID)%", rid: "%REQ(X-REQUEST-ID)%", m: "%REQ(:METHOD)%", p: "%REQ(X-ENVOY-ORIGINAL-PATH?:PATH)%", code: "%RESPONSE_CODE%", flags: "%RESPONSE_FLAGS%", up: "%UPSTREAM_HOST%", n: "%UPSTREAM_REQUEST_ATTEMPT_COUNT%", ms: "%DURATION%", from: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%" } }
                 route_config:
                   virtual_hosts:
-                    - name: login
-                      domains: ["*"]
-                      # The replicas log the request under the same id (X-Correlation-Id) as this entry.
-                      request_headers_to_add:
-                        - header: { key: X-Correlation-Id, value: "%REQ(X-REQUEST-ID)%" }
-                          append_action: ADD_IF_ABSENT
+                    - name: aircraft-maintenance-0
+                      domains: ["*:30810"]
+                      request_headers_to_add: &forwarded_host [{ header: { key: X-Forwarded-Host, value: "%REQ(:AUTHORITY)%" }, append_action: OVERWRITE_IF_EXISTS_OR_ADD }]
                       routes:
-                          # Through the virtual IPs (HTTPS) clients reach only the API: the routes between
-                          # services and replicas (/internal) and the database console answer 404. The calls
-                          # from inside the cluster come in plain HTTP (10081, 10082) and still pass.
-                          - match: { prefix: "/internal", headers: [{ name: x-forwarded-proto, string_match: { exact: https } }] }
-                            direct_response: { status: 404 }
-                          - match: { prefix: "/h2-console" }
-                            direct_response: { status: 404 }
-                          - match: { prefix: "/", headers: [{ name: ":method", string_match: { exact: GET } }] }
-                            route:
-                              cluster: login
-                              timeout: 60s
-                              retry_policy:
-                                # A read is safe to repeat: also when the replica fails (502-504) or takes too long.
-                                retry_on: connect-failure,refused-stream,reset,gateway-error
-                                num_retries: 2
-                                per_try_timeout: 5s
-                                retry_host_predicate:
-                                  - name: envoy.retry_host_predicates.previous_hosts
-                                    typed_config:
-                                      "@type": type.googleapis.com/envoy.extensions.retry.host.previous_hosts.v3.PreviousHostsPredicate
-                                host_selection_retry_max_attempts: 3
-                          # Logging in changes nothing: safe to repeat, as a read.
-                          - match: { path: /api/auth/login }
-                            route:
-                              cluster: login
-                              timeout: 60s
-                              retry_policy:
-                                retry_on: connect-failure,refused-stream,reset,gateway-error,retriable-status-codes
-                                retriable_status_codes: [500]
-                                num_retries: 2
-                                per_try_timeout: 5s
-                                retry_host_predicate:
-                                  - name: envoy.retry_host_predicates.previous_hosts
-                                    typed_config:
-                                      "@type": type.googleapis.com/envoy.extensions.retry.host.previous_hosts.v3.PreviousHostsPredicate
-                                host_selection_retry_max_attempts: 3
-                          - match: { prefix: "/" }
-                            route:
-                              cluster: login
-                              timeout: 60s
-                              retry_policy:
-                                # A write is repeated only when it never reached the replica.
-                                retry_on: connect-failure,refused-stream
-                                num_retries: 2
-                                retry_host_predicate:
-                                  - name: envoy.retry_host_predicates.previous_hosts
-                                    typed_config:
-                                      "@type": type.googleapis.com/envoy.extensions.retry.host.previous_hosts.v3.PreviousHostsPredicate
-                                host_selection_retry_max_attempts: 3
+                        - match: { prefix: "/h2-console" }
+                          direct_response: { status: 404 }
+                        # The health port (9090) is not for clients: the same state, on the port of the API
+                        - match: { path: /actuator/health/readiness }
+                          route: { cluster: aircraft-maintenance-0, prefix_rewrite: /readyz }
+                        - match: { prefix: "/" }
+                          route: { cluster: aircraft-maintenance-0, timeout: 60s }
+                    - name: aircraft-maintenance-1
+                      domains: ["*:30811"]
+                      request_headers_to_add: *forwarded_host
+                      routes:
+                        - match: { prefix: "/h2-console" }
+                          direct_response: { status: 404 }
+                        # The health port (9090) is not for clients: the same state, on the port of the API
+                        - match: { path: /actuator/health/readiness }
+                          route: { cluster: aircraft-maintenance-1, prefix_rewrite: /readyz }
+                        - match: { prefix: "/" }
+                          route: { cluster: aircraft-maintenance-1, timeout: 60s }
+                    - name: aircraft-maintenance-2
+                      domains: ["*:30812"]
+                      request_headers_to_add: *forwarded_host
+                      routes:
+                        - match: { prefix: "/h2-console" }
+                          direct_response: { status: 404 }
+                        # The health port (9090) is not for clients: the same state, on the port of the API
+                        - match: { path: /actuator/health/readiness }
+                          route: { cluster: aircraft-maintenance-2, prefix_rewrite: /readyz }
+                        - match: { prefix: "/" }
+                          route: { cluster: aircraft-maintenance-2, timeout: 60s }
+                    - name: airports-routes-0
+                      domains: ["*:30820"]
+                      request_headers_to_add: *forwarded_host
+                      routes:
+                        - match: { prefix: "/h2-console" }
+                          direct_response: { status: 404 }
+                        # The health port (9090) is not for clients: the same state, on the port of the API
+                        - match: { path: /actuator/health/readiness }
+                          route: { cluster: airports-routes-0, prefix_rewrite: /readyz }
+                        - match: { prefix: "/" }
+                          route: { cluster: airports-routes-0, timeout: 60s }
+                    - name: airports-routes-1
+                      domains: ["*:30821"]
+                      request_headers_to_add: *forwarded_host
+                      routes:
+                        - match: { prefix: "/h2-console" }
+                          direct_response: { status: 404 }
+                        # The health port (9090) is not for clients: the same state, on the port of the API
+                        - match: { path: /actuator/health/readiness }
+                          route: { cluster: airports-routes-1, prefix_rewrite: /readyz }
+                        - match: { prefix: "/" }
+                          route: { cluster: airports-routes-1, timeout: 60s }
+                    - name: airports-routes-2
+                      domains: ["*:30822"]
+                      request_headers_to_add: *forwarded_host
+                      routes:
+                        - match: { prefix: "/h2-console" }
+                          direct_response: { status: 404 }
+                        # The health port (9090) is not for clients: the same state, on the port of the API
+                        - match: { path: /actuator/health/readiness }
+                          route: { cluster: airports-routes-2, prefix_rewrite: /readyz }
+                        - match: { prefix: "/" }
+                          route: { cluster: airports-routes-2, timeout: 60s }
+                    - name: flight-ops-0
+                      domains: ["*:30830"]
+                      request_headers_to_add: *forwarded_host
+                      routes:
+                        - match: { prefix: "/h2-console" }
+                          direct_response: { status: 404 }
+                        # The health port (9090) is not for clients: the same state, on the port of the API
+                        - match: { path: /actuator/health/readiness }
+                          route: { cluster: flight-ops-0, prefix_rewrite: /readyz }
+                        - match: { prefix: "/" }
+                          route: { cluster: flight-ops-0, timeout: 60s }
+                    - name: flight-ops-1
+                      domains: ["*:30831"]
+                      request_headers_to_add: *forwarded_host
+                      routes:
+                        - match: { prefix: "/h2-console" }
+                          direct_response: { status: 404 }
+                        # The health port (9090) is not for clients: the same state, on the port of the API
+                        - match: { path: /actuator/health/readiness }
+                          route: { cluster: flight-ops-1, prefix_rewrite: /readyz }
+                        - match: { prefix: "/" }
+                          route: { cluster: flight-ops-1, timeout: 60s }
+                    - name: flight-ops-2
+                      domains: ["*:30832"]
+                      request_headers_to_add: *forwarded_host
+                      routes:
+                        - match: { prefix: "/h2-console" }
+                          direct_response: { status: 404 }
+                        # The health port (9090) is not for clients: the same state, on the port of the API
+                        - match: { path: /actuator/health/readiness }
+                          route: { cluster: flight-ops-2, prefix_rewrite: /readyz }
+                        - match: { prefix: "/" }
+                          route: { cluster: flight-ops-2, timeout: 60s }
     # HTTPS: the RabbitMQ management console and API (users of RabbitMQ itself, see rabbitmq.yaml),
     # for the Postman tests of the events and to watch the queues during a demonstration.
     - name: rabbitmq
@@ -348,6 +405,18 @@ static_resources:
                           route: { cluster: rabbitmq, timeout: 30s }
   clusters:
     - name: aircraft-maintenance
+      # Mutual TLS: the entry shows its certificate, and checks that of the service.
+      transport_socket: &aircraft_maintenance_tls
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          sni: aircraft-maintenance.aisafe.svc.cluster.local
+          common_tls_context:
+            tls_certificates: *certificate
+            validation_context:
+              trusted_ca: { filename: /etc/entry-tls/ca.crt }
+              match_typed_subject_alt_names:
+                - { san_type: DNS, matcher: { exact: aircraft-maintenance.aisafe.svc.cluster.local } }
       # Every replica, from the service with their stable names, looked up every second.
       cluster_type:
         name: envoy.cluster.dns
@@ -369,10 +438,22 @@ static_resources:
           interval: 1s
           unhealthy_threshold: 2
           healthy_threshold: 1
-          http_health_check: { path: /actuator/health/readiness }
+          http_health_check: { path: /readyz }
       # Never send requests to replicas known to be down, even when most of them are.
       common_lb_config: { healthy_panic_threshold: { value: 0 } }
     - name: airports-routes
+      # Mutual TLS: the entry shows its certificate, and checks that of the service.
+      transport_socket: &airports_routes_tls
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          sni: airports-routes.aisafe.svc.cluster.local
+          common_tls_context:
+            tls_certificates: *certificate
+            validation_context:
+              trusted_ca: { filename: /etc/entry-tls/ca.crt }
+              match_typed_subject_alt_names:
+                - { san_type: DNS, matcher: { exact: airports-routes.aisafe.svc.cluster.local } }
       # Every replica, from the service with their stable names, looked up every second.
       cluster_type:
         name: envoy.cluster.dns
@@ -394,10 +475,22 @@ static_resources:
           interval: 1s
           unhealthy_threshold: 2
           healthy_threshold: 1
-          http_health_check: { path: /actuator/health/readiness }
+          http_health_check: { path: /readyz }
       # Never send requests to replicas known to be down, even when most of them are.
       common_lb_config: { healthy_panic_threshold: { value: 0 } }
     - name: flight-ops
+      # Mutual TLS: the entry shows its certificate, and checks that of the service.
+      transport_socket: &flight_ops_tls
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          sni: flight-ops.aisafe.svc.cluster.local
+          common_tls_context:
+            tls_certificates: *certificate
+            validation_context:
+              trusted_ca: { filename: /etc/entry-tls/ca.crt }
+              match_typed_subject_alt_names:
+                - { san_type: DNS, matcher: { exact: flight-ops.aisafe.svc.cluster.local } }
       # Every replica, from the service with their stable names, looked up every second.
       cluster_type:
         name: envoy.cluster.dns
@@ -419,35 +512,21 @@ static_resources:
           interval: 1s
           unhealthy_threshold: 2
           healthy_threshold: 1
-          http_health_check: { path: /actuator/health/readiness }
-      # Never send requests to replicas known to be down, even when most of them are.
-      common_lb_config: { healthy_panic_threshold: { value: 0 } }
-    - name: login
-      # Every replica, from the service with their stable names, looked up every second.
-      cluster_type:
-        name: envoy.cluster.dns
-        typed_config:
-          "@type": type.googleapis.com/envoy.extensions.clusters.dns.v3.DnsCluster
-          dns_refresh_rate: 1s
-          respect_dns_ttl: false
-      connect_timeout: 0.5s
-      lb_policy: ROUND_ROBIN
-      load_assignment:
-        cluster_name: login
-        endpoints:
-          - lb_endpoints:
-              - endpoint: { address: { socket_address: { address: login.aisafe.svc.cluster.local, port_value: 8085 } } }
-      # Only replicas that say they are ready get requests: one that stops answering is left out
-      # after ~2 s, without waiting for k3s to notice that its VM is gone.
-      health_checks:
-        - timeout: 0.5s
-          interval: 1s
-          unhealthy_threshold: 2
-          healthy_threshold: 1
-          http_health_check: { path: /actuator/health/readiness }
+          http_health_check: { path: /readyz }
       # Never send requests to replicas known to be down, even when most of them are.
       common_lb_config: { healthy_panic_threshold: { value: 0 } }
     - name: rabbitmq
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          sni: rabbitmq.aisafe.svc.cluster.local
+          common_tls_context:
+            tls_certificates: *certificate
+            validation_context:
+              trusted_ca: { filename: /etc/entry-tls/ca.crt }
+              match_typed_subject_alt_names:
+                - { san_type: DNS, matcher: { exact: rabbitmq.aisafe.svc.cluster.local } }
       # The management API of any ready broker (the rabbitmq-client service).
       cluster_type:
         name: envoy.cluster.dns
@@ -461,4 +540,68 @@ static_resources:
         cluster_name: rabbitmq
         endpoints:
           - lb_endpoints:
-              - endpoint: { address: { socket_address: { address: rabbitmq-client.aisafe.svc.cluster.local, port_value: 15672 } } }
+              - endpoint: { address: { socket_address: { address: rabbitmq-client.aisafe.svc.cluster.local, port_value: 15671 } } }
+    # Each replica by its stable name, for the "replicas" listener
+    - name: aircraft-maintenance-0
+      type: STRICT_DNS
+      dns_refresh_rate: 1s
+      respect_dns_ttl: false
+      connect_timeout: 1s
+      transport_socket: *aircraft_maintenance_tls
+      load_assignment: { cluster_name: aircraft-maintenance-0, endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: aircraft-maintenance-0.aircraft-maintenance.aisafe.svc.cluster.local, port_value: 8081 } } } }] }] }
+    - name: aircraft-maintenance-1
+      type: STRICT_DNS
+      dns_refresh_rate: 1s
+      respect_dns_ttl: false
+      connect_timeout: 1s
+      transport_socket: *aircraft_maintenance_tls
+      load_assignment: { cluster_name: aircraft-maintenance-1, endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: aircraft-maintenance-1.aircraft-maintenance.aisafe.svc.cluster.local, port_value: 8081 } } } }] }] }
+    - name: aircraft-maintenance-2
+      type: STRICT_DNS
+      dns_refresh_rate: 1s
+      respect_dns_ttl: false
+      connect_timeout: 1s
+      transport_socket: *aircraft_maintenance_tls
+      load_assignment: { cluster_name: aircraft-maintenance-2, endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: aircraft-maintenance-2.aircraft-maintenance.aisafe.svc.cluster.local, port_value: 8081 } } } }] }] }
+    - name: airports-routes-0
+      type: STRICT_DNS
+      dns_refresh_rate: 1s
+      respect_dns_ttl: false
+      connect_timeout: 1s
+      transport_socket: *airports_routes_tls
+      load_assignment: { cluster_name: airports-routes-0, endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: airports-routes-0.airports-routes.aisafe.svc.cluster.local, port_value: 8082 } } } }] }] }
+    - name: airports-routes-1
+      type: STRICT_DNS
+      dns_refresh_rate: 1s
+      respect_dns_ttl: false
+      connect_timeout: 1s
+      transport_socket: *airports_routes_tls
+      load_assignment: { cluster_name: airports-routes-1, endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: airports-routes-1.airports-routes.aisafe.svc.cluster.local, port_value: 8082 } } } }] }] }
+    - name: airports-routes-2
+      type: STRICT_DNS
+      dns_refresh_rate: 1s
+      respect_dns_ttl: false
+      connect_timeout: 1s
+      transport_socket: *airports_routes_tls
+      load_assignment: { cluster_name: airports-routes-2, endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: airports-routes-2.airports-routes.aisafe.svc.cluster.local, port_value: 8082 } } } }] }] }
+    - name: flight-ops-0
+      type: STRICT_DNS
+      dns_refresh_rate: 1s
+      respect_dns_ttl: false
+      connect_timeout: 1s
+      transport_socket: *flight_ops_tls
+      load_assignment: { cluster_name: flight-ops-0, endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: flight-ops-0.flight-ops.aisafe.svc.cluster.local, port_value: 8083 } } } }] }] }
+    - name: flight-ops-1
+      type: STRICT_DNS
+      dns_refresh_rate: 1s
+      respect_dns_ttl: false
+      connect_timeout: 1s
+      transport_socket: *flight_ops_tls
+      load_assignment: { cluster_name: flight-ops-1, endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: flight-ops-1.flight-ops.aisafe.svc.cluster.local, port_value: 8083 } } } }] }] }
+    - name: flight-ops-2
+      type: STRICT_DNS
+      dns_refresh_rate: 1s
+      respect_dns_ttl: false
+      connect_timeout: 1s
+      transport_socket: *flight_ops_tls
+      load_assignment: { cluster_name: flight-ops-2, endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: flight-ops-2.flight-ops.aisafe.svc.cluster.local, port_value: 8083 } } } }] }] }

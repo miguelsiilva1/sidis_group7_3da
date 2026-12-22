@@ -1,11 +1,16 @@
 # Keycloak, the OAuth2 authorisation server of Assignment 3 (WP4): issues the JWTs that every
 # service validates on its own. One instance, as the statement allows for infrastructure.
 #
-# Not applied by setup.sh yet: install.sh (next to this file) creates the secrets, the realm
-# ConfigMap and then applies this file.
+# Applied by deploy/setup.sh, which makes its secrets (keycloak-realm), its certificate (tls-keycloak)
+# and the ConfigMap with the realm. Clients reach it at https://@VIP_LOGIN@.
 #
-# The realm (realm-aisafe.json) is imported on the first start. Its passwords and client
-# secrets are placeholders, filled here from the Secret keycloak-realm (never stored in git).
+# Its database is on a disk of its own, so that a new pod signs with the same keys: with new ones, the
+# tokens already issued, also those the services keep, would be refused.
+#
+# The realm (realm-aisafe.json) is imported only when the disk is empty. After changing it:
+#   kubectl -n aisafe delete pvc/data-keycloak-0 pod/keycloak-0
+# Its passwords and client secrets are placeholders, filled here from the Secret keycloak-realm (never
+# stored in git).
 #
 # KC_HOSTNAME is the address clients use; Keycloak writes it as the issuer ("iss") of every
 # token, also those a service asks for inside the cluster, so the issuer is always the same.
@@ -13,8 +18,8 @@
 # X-Forwarded-* headers are not trusted (no KC_PROXY_HEADERS): a client could forge them. Turn it on
 # only behind an entry that removes the clients' own X-Forwarded-* headers.
 #
-# start-dev keeps the realm in an embedded database and serves plain HTTP inside the cluster: a
-# known limitation (ADR 0001). Production would use start, PostgreSQL and TLS.
+# start-dev keeps the realm in an embedded database: a known limitation (ADR 0001). Production would
+# use start and PostgreSQL.
 apiVersion: v1
 kind: Service
 metadata:
@@ -24,32 +29,54 @@ metadata:
 spec:
   selector: { app: keycloak }
   ports:
-    - { name: http, port: 8080, targetPort: http }
+    - { name: https, port: 8443 }
+---
+# For the clients
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak-vip
+  namespace: aisafe
+  annotations:
+    metallb.io/loadBalancerIPs: "@VIP_LOGIN@"
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  selector: { app: keycloak }
+  ports:
+    - { name: https, port: 443, targetPort: 8443, nodePort: 30445 }
 ---
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: keycloak
   namespace: aisafe
   labels: { app: keycloak }
 spec:
+  serviceName: keycloak
   replicas: 1
   selector:
     matchLabels: { app: keycloak }
   template:
     metadata:
       labels: { app: keycloak }
+      annotations:
+        # Starts again when the certificate changes
+        aisafe/config: "@KEYCLOAK_CONFIG_HASH@"
     spec:
       securityContext:
         runAsNonRoot: true
+        fsGroup: 1000
       containers:
         - name: keycloak
           image: quay.io/keycloak/keycloak:26.4.0
           args: ["start-dev", "--import-realm"]
           env:
-            - { name: KC_HOSTNAME, valueFrom: { configMapKeyRef: { name: keycloak-config, key: hostname } } }
+            - { name: KC_HOSTNAME, value: "https://@VIP_LOGIN@" }
             - { name: KC_HEALTH_ENABLED, value: "true" }
-            - { name: KC_HTTP_ENABLED, value: "true" }
+            - { name: KC_HTTP_ENABLED, value: "false" }
+            - { name: KC_HTTPS_CERTIFICATE_FILE, value: /tls/tls.crt }
+            - { name: KC_HTTPS_CERTIFICATE_KEY_FILE, value: /tls/tls.key }
             - { name: JAVA_OPTS_KC_HEAP, value: "-XX:MaxRAMPercentage=60" }
             - { name: KC_BOOTSTRAP_ADMIN_USERNAME, valueFrom: { secretKeyRef: { name: keycloak-realm, key: admin-username } } }
             - { name: KC_BOOTSTRAP_ADMIN_PASSWORD, valueFrom: { secretKeyRef: { name: keycloak-realm, key: admin-password } } }
@@ -59,25 +86,35 @@ spec:
             - { name: AIRCRAFT_MAINTENANCE_CLIENT_SECRET, valueFrom: { secretKeyRef: { name: keycloak-realm, key: aircraft-maintenance } } }
             - { name: FLIGHT_OPS_CLIENT_SECRET, valueFrom: { secretKeyRef: { name: keycloak-realm, key: flight-ops } } }
           ports:
-            - { name: http, containerPort: 8080 }
+            - { name: https, containerPort: 8443 }
             - { name: management, containerPort: 9000 }
           readinessProbe:
-            httpGet: { path: /health/ready, port: management }
+            httpGet: { path: /health/ready, port: management, scheme: HTTPS }
             periodSeconds: 10
             failureThreshold: 3
           livenessProbe:
-            httpGet: { path: /health/live, port: management }
+            httpGet: { path: /health/live, port: management, scheme: HTTPS }
             periodSeconds: 20
             failureThreshold: 3
           startupProbe:
-            httpGet: { path: /health/started, port: management }
+            httpGet: { path: /health/started, port: management, scheme: HTTPS }
             periodSeconds: 5
             failureThreshold: 60
           resources:
             requests: { cpu: 250m, memory: 512Mi }
             limits: { memory: 768Mi }
           volumeMounts:
+            - { name: data, mountPath: /opt/keycloak/data/h2 }
             - { name: realm, mountPath: /opt/keycloak/data/import, readOnly: true }
+            - { name: tls, mountPath: /tls, readOnly: true }
       volumes:
         - name: realm
           configMap: { name: keycloak-realm }
+        - name: tls
+          secret: { secretName: tls-keycloak, defaultMode: 0440 }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 1Gi } }

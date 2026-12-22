@@ -1,17 +1,32 @@
 # AISafe on k3s: the services, their virtual IPs (MetalLB), the entry of each node (Envoy) and one
 # port per replica for tests. Applied by deploy/setup.sh, which fills in the @...@ values from
-# deploy/config.sh. The JWT secret (aisafe-jwt), the entries' certificate (entry-tls) and the
-# RabbitMQ passwords (aisafe-rabbitmq) are created by setup.sh, never stored here. RabbitMQ itself
-# is in rabbitmq.yaml.
+# deploy/config.sh. Certificates (tls-...), the clients' secrets (keycloak-realm) and the passwords
+# (aisafe-rabbitmq, aisafe-postgres) are made by setup.sh, never stored here. RabbitMQ, PostgreSQL and
+# Keycloak are in rabbitmq.yaml, postgres.yaml and ../keycloak/keycloak.yaml.
+#
+# Every connection uses mutual TLS with certificates of the group's CA (Spring profile "tls").
 #
 # Virtual IPs (HTTPS, port 443), through the entry of the node that announces them:
-#   @VIP_AIRCRAFT_MAINTENANCE@ aircraft-maintenance   @VIP_AIRPORTS_ROUTES@ airports-routes   @VIP_FLIGHT_OPS@ flight-ops   @VIP_LOGIN@ login
-# One port per replica, on any node:
+#   @VIP_AIRCRAFT_MAINTENANCE@ aircraft-maintenance   @VIP_AIRPORTS_ROUTES@ airports-routes   @VIP_FLIGHT_OPS@ flight-ops
+# One port per replica, on any node, also through the entry (the replicas ask for a certificate):
 #   30810-30812 aircraft-maintenance-0..2   30820-30822 airports-routes-0..2   30830-30832 flight-ops-0..2
 apiVersion: v1
 kind: Namespace
 metadata:
   name: aisafe
+---
+# What the three services have in common. Issuer: the address of Keycloak that clients use, written in
+# every token; the keys and the services' own tokens are asked for inside the cluster.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aisafe
+  namespace: aisafe
+data:
+  SPRING_PROFILES_ACTIVE: jpa,tls
+  OAUTH2_ISSUER_URI: https://@VIP_LOGIN@/realms/aisafe
+  OAUTH2_JWK_SET_URI: https://keycloak.aisafe.svc.cluster.local:8443/realms/aisafe/protocol/openid-connect/certs
+  OAUTH2_TOKEN_URI: https://keycloak.aisafe.svc.cluster.local:8443/realms/aisafe/protocol/openid-connect/token
 ---
 # ===================== aircraft-maintenance =====================
 # Stable replica names (aircraft-maintenance-0.aircraft-maintenance...): node ids and peer list.
@@ -26,7 +41,7 @@ spec:
   selector:
     app: aircraft-maintenance
   ports:
-    - name: http
+    - name: https
       port: 8081
 ---
 apiVersion: v1
@@ -46,6 +61,7 @@ spec:
     - name: https
       port: 443
       targetPort: 10441
+      nodePort: 30441
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -66,7 +82,18 @@ spec:
     metadata:
       labels:
         app: aircraft-maintenance
+      annotations:
+        # Starts again when the certificates or the secrets change
+        aisafe/config: "@SERVICES_CONFIG_HASH@"
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      volumes:
+        - name: tls
+          secret: { secretName: tls-aircraft-maintenance, defaultMode: 0440 }
       # One replica per VM when possible; "preferred" so a replica can be reborn on another VM.
       affinity:
         podAntiAffinity:
@@ -95,6 +122,8 @@ spec:
           imagePullPolicy: "@IMAGE_PULL_POLICY@"
           ports:
             - containerPort: 8081
+          envFrom:
+            - configMapRef: { name: aisafe }
           env:
             # A replica that restarts gets a new address: look peers up again after 1 s instead of
             # the JVM's 30 s, or requests keep going to the old address and time out.
@@ -105,16 +134,19 @@ spec:
             # Every replica, including this one: each replica leaves itself out (by its node id).
             - name: PEERS
               value: >-
-                http://aircraft-maintenance-0.aircraft-maintenance.aisafe.svc.cluster.local:8081,
-                http://aircraft-maintenance-1.aircraft-maintenance.aisafe.svc.cluster.local:8081,
-                http://aircraft-maintenance-2.aircraft-maintenance.aisafe.svc.cluster.local:8081
+                https://aircraft-maintenance-0.aircraft-maintenance.aisafe.svc.cluster.local:8081,
+                https://aircraft-maintenance-1.aircraft-maintenance.aisafe.svc.cluster.local:8081,
+                https://aircraft-maintenance-2.aircraft-maintenance.aisafe.svc.cluster.local:8081
             - name: SEED_NODE
               value: aircraft-maintenance-0
             # Refuse new requests 3 s before stopping: the entries check readiness every second.
             - name: DRAIN_MS
               value: "3000"
-            - name: JWT_SECRET
-              valueFrom: { secretKeyRef: { name: aisafe-jwt, key: secret } }
+            # Its own tokens, for the calls it makes to the other services and replicas
+            - name: OAUTH2_CLIENT_ID
+              value: aircraft-maintenance
+            - name: OAUTH2_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: keycloak-realm, key: aircraft-maintenance } }
             # Database on the replica's own disk (volume "data" below). Closed by Spring when it stops,
             # not by H2 as soon as the replica is told to stop: requests still being answered need it.
             - name: DB_URL
@@ -133,7 +165,7 @@ spec:
               valueFrom: { secretKeyRef: { name: aisafe-rabbitmq, key: aircraft-maintenance-password } }
             # The aircraft event store, shared by the three replicas (postgres.yaml)
             - name: EVENT_STORE_URL
-              value: jdbc:postgresql://postgres-aircraft-maintenance.aisafe.svc.cluster.local:5432/aircraft_events
+              value: jdbc:postgresql://postgres-aircraft-maintenance.aisafe.svc.cluster.local:5432/aircraft_events?sslmode=verify-full&sslrootcert=/tls/ca.crt
             - name: EVENT_STORE_USERNAME
               value: aircraft-maintenance
             - name: EVENT_STORE_PASSWORD
@@ -141,21 +173,22 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+            - { name: tls, mountPath: /tls, readOnly: true }
           resources:
             requests: { memory: 384Mi, cpu: 100m }
             limits: { memory: 640Mi }
           startupProbe:
-            httpGet: { path: /actuator/health/liveness, port: 8081 }
+            httpGet: { path: /actuator/health/liveness, port: 9090 }
             periodSeconds: 5
             failureThreshold: 200
             timeoutSeconds: 3
           readinessProbe:
-            httpGet: { path: /actuator/health/readiness, port: 8081 }
+            httpGet: { path: /actuator/health/readiness, port: 9090 }
             periodSeconds: 3
             timeoutSeconds: 3
             failureThreshold: 6
           livenessProbe:
-            httpGet: { path: /actuator/health/liveness, port: 8081 }
+            httpGet: { path: /actuator/health/liveness, port: 9090 }
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 10
@@ -186,9 +219,9 @@ metadata:
 spec:
   type: NodePort
   selector:
-    statefulset.kubernetes.io/pod-name: aircraft-maintenance-0
+    app: entry
   ports:
-    - port: 8081
+    - port: 30810
       nodePort: 30810
 ---
 apiVersion: v1
@@ -199,9 +232,9 @@ metadata:
 spec:
   type: NodePort
   selector:
-    statefulset.kubernetes.io/pod-name: aircraft-maintenance-1
+    app: entry
   ports:
-    - port: 8081
+    - port: 30811
       nodePort: 30811
 ---
 apiVersion: v1
@@ -212,9 +245,9 @@ metadata:
 spec:
   type: NodePort
   selector:
-    statefulset.kubernetes.io/pod-name: aircraft-maintenance-2
+    app: entry
   ports:
-    - port: 8081
+    - port: 30812
       nodePort: 30812
 ---
 # ===================== airports-routes =====================
@@ -231,7 +264,7 @@ spec:
   selector:
     app: airports-routes
   ports:
-    - name: http
+    - name: https
       port: 8082
 ---
 apiVersion: v1
@@ -251,6 +284,7 @@ spec:
     - name: https
       port: 443
       targetPort: 10442
+      nodePort: 30442
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -271,7 +305,18 @@ spec:
     metadata:
       labels:
         app: airports-routes
+      annotations:
+        # Starts again when the certificates or the secrets change
+        aisafe/config: "@SERVICES_CONFIG_HASH@"
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      volumes:
+        - name: tls
+          secret: { secretName: tls-airports-routes, defaultMode: 0440 }
       # One replica per VM when possible; "preferred" so a replica can be reborn on another VM.
       affinity:
         podAntiAffinity:
@@ -300,6 +345,8 @@ spec:
           imagePullPolicy: "@IMAGE_PULL_POLICY@"
           ports:
             - containerPort: 8082
+          envFrom:
+            - configMapRef: { name: aisafe }
           env:
             # A replica that restarts gets a new address: look peers up again after 1 s instead of
             # the JVM's 30 s, or requests keep going to the old address and time out.
@@ -310,16 +357,19 @@ spec:
             # Every replica, including this one: each replica leaves itself out (by its node id).
             - name: PEERS
               value: >-
-                http://airports-routes-0.airports-routes.aisafe.svc.cluster.local:8082,
-                http://airports-routes-1.airports-routes.aisafe.svc.cluster.local:8082,
-                http://airports-routes-2.airports-routes.aisafe.svc.cluster.local:8082
+                https://airports-routes-0.airports-routes.aisafe.svc.cluster.local:8082,
+                https://airports-routes-1.airports-routes.aisafe.svc.cluster.local:8082,
+                https://airports-routes-2.airports-routes.aisafe.svc.cluster.local:8082
             - name: SEED_NODE
               value: airports-routes-0
             # Refuse new requests 3 s before stopping: the entries check readiness every second.
             - name: DRAIN_MS
               value: "3000"
-            - name: JWT_SECRET
-              valueFrom: { secretKeyRef: { name: aisafe-jwt, key: secret } }
+            # Its own tokens, for the calls it makes to the other services and replicas
+            - name: OAUTH2_CLIENT_ID
+              value: airports-routes
+            - name: OAUTH2_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: keycloak-realm, key: airports-routes } }
             # Database on the replica's own disk (volume "data" below). Closed by Spring when it stops,
             # not by H2 as soon as the replica is told to stop: requests still being answered need it.
             - name: DB_URL
@@ -337,32 +387,33 @@ spec:
               valueFrom: { secretKeyRef: { name: aisafe-rabbitmq, key: airports-routes-password } }
             # The departure slots, shared by the three replicas (postgres.yaml)
             - name: SLOT_STORE_URL
-              value: jdbc:postgresql://postgres-airports-routes.aisafe.svc.cluster.local:5432/departure_slots
+              value: jdbc:postgresql://postgres-airports-routes.aisafe.svc.cluster.local:5432/departure_slots?sslmode=verify-full&sslrootcert=/tls/ca.crt
             - name: SLOT_STORE_USERNAME
               value: airports-routes
             - name: SLOT_STORE_PASSWORD
               valueFrom: { secretKeyRef: { name: aisafe-postgres, key: airports-routes-password } }
             # aircraft-maintenance (contracts C1 and C3), through the entry of this VM (below)
             - name: AIRCRAFT_MAINTENANCE_URL
-              value: http://aircraft-maintenance-local
+              value: https://aircraft-maintenance-local
           volumeMounts:
             - name: data
               mountPath: /data
+            - { name: tls, mountPath: /tls, readOnly: true }
           resources:
             requests: { memory: 384Mi, cpu: 100m }
             limits: { memory: 640Mi }
           startupProbe:
-            httpGet: { path: /actuator/health/liveness, port: 8082 }
+            httpGet: { path: /actuator/health/liveness, port: 9090 }
             periodSeconds: 5
             failureThreshold: 200
             timeoutSeconds: 3
           readinessProbe:
-            httpGet: { path: /actuator/health/readiness, port: 8082 }
+            httpGet: { path: /actuator/health/readiness, port: 9090 }
             periodSeconds: 3
             timeoutSeconds: 3
             failureThreshold: 6
           livenessProbe:
-            httpGet: { path: /actuator/health/liveness, port: 8082 }
+            httpGet: { path: /actuator/health/liveness, port: 9090 }
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 10
@@ -390,9 +441,9 @@ metadata:
 spec:
   type: NodePort
   selector:
-    statefulset.kubernetes.io/pod-name: airports-routes-0
+    app: entry
   ports:
-    - port: 8082
+    - port: 30820
       nodePort: 30820
 ---
 apiVersion: v1
@@ -403,9 +454,9 @@ metadata:
 spec:
   type: NodePort
   selector:
-    statefulset.kubernetes.io/pod-name: airports-routes-1
+    app: entry
   ports:
-    - port: 8082
+    - port: 30821
       nodePort: 30821
 ---
 apiVersion: v1
@@ -416,9 +467,9 @@ metadata:
 spec:
   type: NodePort
   selector:
-    statefulset.kubernetes.io/pod-name: airports-routes-2
+    app: entry
   ports:
-    - port: 8082
+    - port: 30822
       nodePort: 30822
 ---
 # aircraft-maintenance for the services' internal use: the entry of the same VM, which picks a
@@ -433,8 +484,8 @@ spec:
   selector:
     app: entry
   ports:
-    - name: http
-      port: 80
+    - name: https
+      port: 443
       targetPort: 10081
 ---
 # airports-routes for the services' internal use: the entry of the same VM, which picks a
@@ -449,8 +500,8 @@ spec:
   selector:
     app: entry
   ports:
-    - name: http
-      port: 80
+    - name: https
+      port: 443
       targetPort: 10082
 ---
 # ===================== flight-ops =====================
@@ -467,7 +518,7 @@ spec:
   selector:
     app: flight-ops
   ports:
-    - name: http
+    - name: https
       port: 8083
 ---
 apiVersion: v1
@@ -487,6 +538,7 @@ spec:
     - name: https
       port: 443
       targetPort: 10443
+      nodePort: 30443
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -507,7 +559,18 @@ spec:
     metadata:
       labels:
         app: flight-ops
+      annotations:
+        # Starts again when the certificates or the secrets change
+        aisafe/config: "@SERVICES_CONFIG_HASH@"
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      volumes:
+        - name: tls
+          secret: { secretName: tls-flight-ops, defaultMode: 0440 }
       # One replica per VM when possible; "preferred" so a replica can be reborn on another VM.
       affinity:
         podAntiAffinity:
@@ -536,6 +599,8 @@ spec:
           imagePullPolicy: "@IMAGE_PULL_POLICY@"
           ports:
             - containerPort: 8083
+          envFrom:
+            - configMapRef: { name: aisafe }
           env:
             # A replica that restarts gets a new address: look peers up again after 1 s instead of
             # the JVM's 30 s, or requests keep going to the old address and time out.
@@ -546,16 +611,19 @@ spec:
             # Every replica, including this one: each replica leaves itself out (by its node id).
             - name: PEERS
               value: >-
-                http://flight-ops-0.flight-ops.aisafe.svc.cluster.local:8083,
-                http://flight-ops-1.flight-ops.aisafe.svc.cluster.local:8083,
-                http://flight-ops-2.flight-ops.aisafe.svc.cluster.local:8083
+                https://flight-ops-0.flight-ops.aisafe.svc.cluster.local:8083,
+                https://flight-ops-1.flight-ops.aisafe.svc.cluster.local:8083,
+                https://flight-ops-2.flight-ops.aisafe.svc.cluster.local:8083
             - name: SEED_NODE
               value: flight-ops-0
             # Refuse new requests 3 s before stopping: the entries check readiness every second.
             - name: DRAIN_MS
               value: "3000"
-            - name: JWT_SECRET
-              valueFrom: { secretKeyRef: { name: aisafe-jwt, key: secret } }
+            # Its own tokens, for the calls it makes to the other services and replicas
+            - name: OAUTH2_CLIENT_ID
+              value: flight-ops
+            - name: OAUTH2_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: keycloak-realm, key: flight-ops } }
             # Database on the replica's own disk (volume "data" below). Closed by Spring when it stops,
             # not by H2 as soon as the replica is told to stop: requests still being answered need it.
             - name: DB_URL
@@ -573,35 +641,36 @@ spec:
               valueFrom: { secretKeyRef: { name: aisafe-rabbitmq, key: flight-ops-password } }
             # The state of the SFO Sagas, shared by the three replicas (postgres.yaml)
             - name: SAGA_STORE_URL
-              value: jdbc:postgresql://postgres-flight-ops.aisafe.svc.cluster.local:5432/sagas
+              value: jdbc:postgresql://postgres-flight-ops.aisafe.svc.cluster.local:5432/sagas?sslmode=verify-full&sslrootcert=/tls/ca.crt
             - name: SAGA_STORE_USERNAME
               value: flight-ops
             - name: SAGA_STORE_PASSWORD
               valueFrom: { secretKeyRef: { name: aisafe-postgres, key: flight-ops-password } }
             # aircraft-maintenance (contracts C1 and C4), through the entry of this VM (below)
             - name: AIRCRAFT_MAINTENANCE_URL
-              value: http://aircraft-maintenance-local
+              value: https://aircraft-maintenance-local
             # airports-routes (contracts C2 and C5), through the entry of this VM (below)
             - name: AIRPORTS_ROUTES_URL
-              value: http://airports-routes-local
+              value: https://airports-routes-local
           volumeMounts:
             - name: data
               mountPath: /data
+            - { name: tls, mountPath: /tls, readOnly: true }
           resources:
             requests: { memory: 384Mi, cpu: 100m }
             limits: { memory: 640Mi }
           startupProbe:
-            httpGet: { path: /actuator/health/liveness, port: 8083 }
+            httpGet: { path: /actuator/health/liveness, port: 9090 }
             periodSeconds: 5
             failureThreshold: 200
             timeoutSeconds: 3
           readinessProbe:
-            httpGet: { path: /actuator/health/readiness, port: 8083 }
+            httpGet: { path: /actuator/health/readiness, port: 9090 }
             periodSeconds: 3
             timeoutSeconds: 3
             failureThreshold: 6
           livenessProbe:
-            httpGet: { path: /actuator/health/liveness, port: 8083 }
+            httpGet: { path: /actuator/health/liveness, port: 9090 }
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 10
@@ -629,9 +698,9 @@ metadata:
 spec:
   type: NodePort
   selector:
-    statefulset.kubernetes.io/pod-name: flight-ops-0
+    app: entry
   ports:
-    - port: 8083
+    - port: 30830
       nodePort: 30830
 ---
 apiVersion: v1
@@ -642,9 +711,9 @@ metadata:
 spec:
   type: NodePort
   selector:
-    statefulset.kubernetes.io/pod-name: flight-ops-1
+    app: entry
   ports:
-    - port: 8083
+    - port: 30831
       nodePort: 30831
 ---
 apiVersion: v1
@@ -655,171 +724,10 @@ metadata:
 spec:
   type: NodePort
   selector:
-    statefulset.kubernetes.io/pod-name: flight-ops-2
-  ports:
-    - port: 8083
-      nodePort: 30832
----
-# ===================== login (one per VM) =====================
-# Each login holds a copy of every account, so any login can check any user's credentials.
-# Stable login names (login-0.login...): node ids and peer list, as for aircraft-maintenance.
-apiVersion: v1
-kind: Service
-metadata:
-  name: login
-  namespace: aisafe
-spec:
-  clusterIP: None
-  publishNotReadyAddresses: true
-  selector:
-    app: login
-  ports:
-    - name: http
-      port: 8085
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: login-vip
-  namespace: aisafe
-  annotations:
-    metallb.io/loadBalancerIPs: "@VIP_LOGIN@"
-spec:
-  type: LoadBalancer
-  externalTrafficPolicy: Local
-  selector:
     app: entry
   ports:
-    - name: https
-      port: 443
-      targetPort: 10445
----
-# The login of the same VM, for the services' internal use (plan, §6.2).
-apiVersion: v1
-kind: Service
-metadata:
-  name: login-local
-  namespace: aisafe
-spec:
-  internalTrafficPolicy: Local
-  selector:
-    app: login
-  ports:
-    - name: http
-      port: 80
-      targetPort: 8085
----
-# A StatefulSet, not a DaemonSet: the logins need stable names to copy the accounts between them,
-# and a disk of their own. The rule below keeps one login per VM, as a DaemonSet would.
-apiVersion: apps/v1
-kind: StatefulSet
-metadata:
-  name: login
-  namespace: aisafe
-spec:
-  serviceName: login
-  replicas: 3
-  podManagementPolicy: Parallel
-  minReadySeconds: 10
-  selector:
-    matchLabels:
-      app: login
-  template:
-    metadata:
-      labels:
-        app: login
-    spec:
-      affinity:
-        podAntiAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              podAffinityTerm:
-                topologyKey: kubernetes.io/hostname
-                labelSelector:
-                  matchLabels:
-                    app: login
-      tolerations:
-        - key: node.kubernetes.io/unreachable
-          operator: Exists
-          effect: NoExecute
-          tolerationSeconds: 30
-        - key: node.kubernetes.io/not-ready
-          operator: Exists
-          effect: NoExecute
-          tolerationSeconds: 30
-      # preStop below + Spring's graceful shutdown (requests in progress finish).
-      terminationGracePeriodSeconds: 25
-      containers:
-        - name: app
-          image: "@IMAGE_PREFIX@/login:@IMAGE_TAG@"
-          imagePullPolicy: "@IMAGE_PULL_POLICY@"
-          ports:
-            - containerPort: 8085
-          env:
-            - name: JAVA_TOOL_OPTIONS
-              value: -Dsun.net.inetaddr.ttl=1 -Dsun.net.inetaddr.negative.ttl=0 -XX:TieredStopAtLevel=1 -Xmx320m
-            - name: NODE_ID
-              valueFrom: { fieldRef: { fieldPath: metadata.name } }
-            - name: PEERS
-              value: >-
-                http://login-0.login.aisafe.svc.cluster.local:8085,
-                http://login-1.login.aisafe.svc.cluster.local:8085,
-                http://login-2.login.aisafe.svc.cluster.local:8085
-            - name: SEED_NODE
-              value: login-0
-            # Refuse new requests 3 s before stopping: the entries check readiness every second.
-            - name: DRAIN_MS
-              value: "3000"
-            - name: JWT_SECRET
-              valueFrom: { secretKeyRef: { name: aisafe-jwt, key: secret } }
-            - name: DB_URL
-              value: jdbc:h2:file:/data/login;DB_CLOSE_ON_EXIT=FALSE
-            - name: AISAFE_AUDIT_FILE
-              value: /data/audit.log
-            # Events, read models and commands on RabbitMQ (Assignment 2), with this service's own user
-            - name: EVENTS_ENABLED
-              value: "true"
-            - name: RABBITMQ_HOST
-              value: rabbitmq-client.aisafe.svc.cluster.local
-            - name: RABBITMQ_USERNAME
-              value: login
-            - name: RABBITMQ_PASSWORD
-              valueFrom: { secretKeyRef: { name: aisafe-rabbitmq, key: login-password } }
-          volumeMounts:
-            - name: data
-              mountPath: /data
-          resources:
-            requests: { memory: 320Mi, cpu: 100m }
-            limits: { memory: 512Mi }
-          startupProbe:
-            httpGet: { path: /actuator/health/liveness, port: 8085 }
-            periodSeconds: 5
-            failureThreshold: 200
-            timeoutSeconds: 3
-          readinessProbe:
-            httpGet: { path: /actuator/health/readiness, port: 8085 }
-            periodSeconds: 3
-            timeoutSeconds: 3
-            failureThreshold: 6
-          livenessProbe:
-            httpGet: { path: /actuator/health/liveness, port: 8085 }
-            periodSeconds: 10
-            timeoutSeconds: 5
-            failureThreshold: 10
-          # Keep answering for 5 s after being told to stop: the virtual IPs take a moment to stop
-          # sending requests here, and those requests would otherwise fail.
-          lifecycle:
-            preStop:
-              sleep: { seconds: 5 }
-  # The same disks as aircraft-maintenance (see there).
-  volumeClaimTemplates:
-    - metadata:
-        name: data
-      spec:
-        accessModes: [ReadWriteOnce]
-        storageClassName: local-path
-        resources:
-          requests: { storage: 1Gi }
+    - port: 30832
+      nodePort: 30832
 ---
 # ===================== entry (one per VM) =====================
 # Envoy, configured by envoy.yaml (ConfigMap "entry", created by deploy.sh). Without it, requests
@@ -853,7 +761,6 @@ spec:
             - containerPort: 10441
             - containerPort: 10442
             - containerPort: 10443
-            - containerPort: 10445
             - containerPort: 10446
           volumeMounts:
             - name: config
@@ -877,4 +784,4 @@ spec:
             name: entry
         - name: tls
           secret:
-            secretName: entry-tls
+            secretName: tls-entry

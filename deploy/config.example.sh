@@ -7,6 +7,7 @@
 # proxmox: setup.sh creates the VMs on a Proxmox host (the demo).
 # existing: the machines already exist (physical machines, or VMs made another way) with Debian
 #           or Ubuntu, and NODE_USER can log in to them by SSH and use sudo.
+# docker:   one node, in a container of this computer: use config.laptop.sh as it is.
 MACHINES=proxmox
 
 # The cluster nodes, "NAME IP" each. Three, so that losing any one leaves a working cluster.
@@ -29,7 +30,7 @@ GATEWAY=192.168.124.1
 DNS=192.168.122.1
 STORAGE=local-lvm                  # where the VM disks go
 CORES=2
-MEMORY_MB=4096                     # each node runs aircraft-maintenance, airports-routes, flight-ops and a login
+MEMORY_MB=4096                     # each node runs aircraft-maintenance, airports-routes and flight-ops; one also Keycloak and the PostgreSQL
 DISK_GB=12
 WATCHDOG_SEC=30s                   # a VM that freezes for this long is restarted by Proxmox
 # The Proxmox address as the nodes see it: the vigia asks Proxmox whether a VM is on, and turns
@@ -46,7 +47,7 @@ VIP_POOL=192.168.124.25-192.168.124.31
 VIP_AIRCRAFT_MAINTENANCE=192.168.124.25
 VIP_AIRPORTS_ROUTES=192.168.124.26
 VIP_FLIGHT_OPS=192.168.124.27
-VIP_LOGIN=192.168.124.28
+VIP_LOGIN=192.168.124.28                 # Keycloak, where users log in
 VIP_RABBITMQ=192.168.124.29              # RabbitMQ management console and API (Assignment 2)
 
 # --- Images of the services -----------------------------------------------------------------------
