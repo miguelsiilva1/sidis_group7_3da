@@ -10,8 +10,8 @@
 # for its Service names and for every replica behind its headless Service
 # (<name>-0.<name>.aisafe.svc.cluster.local, ...), and can act as server and as client, which is
 # what mutual TLS needs. "entry" is the entry of the system: clients see its certificate, and it shows
-# it to the services. "postman" is the client of the tests, and "observability" is Prometheus (a client)
-# and Grafana. Signatures are SHA-256 with RSA.
+# it to the services. "postman" is the client of the tests, "prometheus" only a client, to
+# read the metrics, and "grafana" only a server: it is open to outside, and its key opens no service. Signatures are SHA-256 with RSA.
 #
 # CERT_IPS="192.168.1.220 ...": the virtual IPs and the nodes, where clients reach the entry and Keycloak.
 set -euo pipefail
@@ -20,7 +20,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OUT=$HERE/out
 NAMESPACE=aisafe
 DAYS=${DAYS:-365}
-COMPONENTS=(airports-routes aircraft-maintenance flight-ops rabbitmq keycloak entry postman observability
+COMPONENTS=(airports-routes aircraft-maintenance flight-ops rabbitmq keycloak entry postman prometheus grafana
   postgres-airports-routes postgres-aircraft-maintenance postgres-flight-ops)
 
 mkdir -p "$OUT"
@@ -51,7 +51,7 @@ names_of() {
   printf 'DNS:%s,' "$1" "$1.$NAMESPACE" "$1.$NAMESPACE.svc" "$host" "*.$host" "$1-client.$NAMESPACE.svc.cluster.local"
   # The services call each other through the entry of their own node, by these names
   [ "$1" != entry ] || printf 'DNS:%s,' aircraft-maintenance-local airports-routes-local
-  if [ "$1" = entry ] || [ "$1" = keycloak ] || [ "$1" = observability ]; then
+  if [ "$1" = entry ] || [ "$1" = keycloak ] || [ "$1" = grafana ]; then
     for ip in ${CERT_IPS:-}; do printf 'IP:%s,' "$ip"; done
   fi
   printf 'DNS:localhost'
@@ -72,10 +72,15 @@ for name in "${COMPONENTS[@]}"; do
   echo "Certificate for $name"
   openssl genrsa -out "$OUT/$name.key" 2048 2> /dev/null
   openssl req -new -sha256 -key "$OUT/$name.key" -subj "/CN=$name/O=AISafe SIDIS Group 7" -out "$OUT/$name.csr"
+  case $name in
+    prometheus) usage=clientAuth ;;
+    grafana) usage=serverAuth ;;
+    *) usage="serverAuth, clientAuth" ;;
+  esac
   cat > "$OUT/$name.ext" <<EOF
 basicConstraints = critical, CA:FALSE
 keyUsage = critical, digitalSignature, keyEncipherment
-extendedKeyUsage = serverAuth, clientAuth
+extendedKeyUsage = $usage
 subjectAltName = $names
 EOF
   openssl x509 -req -sha256 -days "$DAYS" -in "$OUT/$name.csr" -CA "$OUT/ca.crt" -CAkey "$OUT/ca.key" \

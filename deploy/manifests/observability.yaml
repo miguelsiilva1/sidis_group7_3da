@@ -5,6 +5,52 @@
 #   Grafana     https://<node>:30447 (on one computer: https://localhost:10447), the only one open to outside
 #   Prometheus  metrics and alerts      Loki    logs, brought by Fluent Bit from every node
 #   Jaeger      traces, sent by the services in OTLP: jaeger.observability:4318 (HTTP) or :4317 (gRPC)
+# Prometheus, Loki and Jaeger have no login: only who needs them can connect
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: deny-by-default, namespace: observability }
+spec: { podSelector: {}, policyTypes: [Ingress] }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: grafana, namespace: observability }
+spec:
+  podSelector: { matchLabels: { app: grafana } }
+  ingress:
+    - ports: [{ port: 3000 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: prometheus, namespace: observability }
+spec:
+  podSelector: { matchLabels: { app: prometheus } }
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app: grafana } } }]
+      ports: [{ port: 9090 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: loki, namespace: observability }
+spec:
+  podSelector: { matchLabels: { app: loki } }
+  ingress:
+    - from: [{ podSelector: { matchExpressions: [{ key: app, operator: In, values: [grafana, fluent-bit] }] } }]
+      ports: [{ port: 3100 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: jaeger, namespace: observability }
+spec:
+  podSelector: { matchLabels: { app: jaeger } }
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app: grafana } } }]
+      ports: [{ port: 16686 }]
+    # The services send their traces
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: aisafe } }
+          podSelector: { matchExpressions: [{ key: app, operator: In, values: [aircraft-maintenance, airports-routes, flight-ops] }] }
+      ports: [{ port: 4317 }, { port: 4318 }]
+---
 apiVersion: v1
 kind: ServiceAccount
 metadata: { name: prometheus, namespace: observability }
@@ -56,7 +102,7 @@ spec:
             - { name: data, mountPath: /prometheus }
       volumes:
         - { name: config, configMap: { name: prometheus } }
-        - { name: tls, secret: { secretName: tls-observability, defaultMode: 0440 } }
+        - { name: tls, secret: { secretName: tls-prometheus, defaultMode: 0440 } }
         - { name: data, emptyDir: { sizeLimit: 2Gi } }
 ---
 apiVersion: v1
@@ -191,4 +237,4 @@ spec:
       volumes:
         - { name: datasources, configMap: { name: grafana-datasources } }
         - { name: dashboards, configMap: { name: grafana-dashboards } }
-        - { name: tls, secret: { secretName: tls-observability, defaultMode: 0440 } }
+        - { name: tls, secret: { secretName: tls-grafana, defaultMode: 0440 } }

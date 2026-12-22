@@ -43,11 +43,13 @@ data:
     management.ssl.cacertfile = /tls/ca.crt
     management.ssl.certfile = /tls/tls.crt
     management.ssl.keyfile = /tls/tls.key
-    # The metrics, for Prometheus (inside the cluster only)
+    # The metrics, for Prometheus: only with a certificate of the group's CA
     prometheus.ssl.port = 15691
     prometheus.ssl.cacertfile = /tls/ca.crt
     prometheus.ssl.certfile = /tls/tls.crt
     prometheus.ssl.keyfile = /tls/tls.key
+    prometheus.ssl.verify = verify_peer
+    prometheus.ssl.fail_if_no_peer_cert = true
 ---
 # Stable names for the brokers (rabbitmq-0.rabbitmq...), also before they are ready: they need
 # each other to form the cluster.

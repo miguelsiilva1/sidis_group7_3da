@@ -40,6 +40,13 @@ them; nobody is notified by message.
 | `CircuitBreakerOpen` | a circuit breaker has not closed for 1 minute. Half-open counts as not closed: otherwise each attempt to recover would start the minute again |
 | `LatencyP95High` | the p95 of a service, over 5 minutes, is above 500 ms for 1 minute |
 
+## Access
+
+Grafana is the only tool open to outside, with a login. Prometheus, Loki and Jaeger have no login, so network policies let
+in only who needs them: Grafana, Fluent Bit (Loki) and the three services (the traces, in Jaeger). The metrics of the
+entry and of RabbitMQ are read with mutual TLS. Prometheus has a certificate that is only a client's, and Grafana one that is
+only a server's.
+
 ## Limits
 
 - With 8 GB for Docker, one computer has no memory for these tools and a Blue-Green deployment at the same time.

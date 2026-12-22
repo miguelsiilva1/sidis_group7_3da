@@ -460,14 +460,16 @@ stage_observability() {
     secret_yaml observability grafana "admin-password=$(random_secret)" | kube apply -f - > /dev/null
   fi
   {
-    secret_yaml observability tls-observability "tls.crt=$(cat "$out/observability.crt")" \
-      "tls.key=$(cat "$out/observability.key")" "ca.crt=$(cat "$out/ca.crt")"
-    echo ---; config_map observability prometheus "$dir/prometheus.yml" "$dir/alerts.yml"
+    for tool in prometheus grafana; do
+      secret_yaml observability "tls-$tool" "tls.crt=$(cat "$out/$tool.crt")" "tls.key=$(cat "$out/$tool.key")" "ca.crt=$(cat "$out/ca.crt")"
+      echo ---
+    done
+    config_map observability prometheus "$dir/prometheus.yml" "$dir/alerts.yml"
     echo ---; config_map observability loki "$dir/loki.yaml"
     echo ---; config_map observability fluent-bit "$dir/fluent-bit.yaml"
     echo ---; config_map observability grafana-datasources "$dir/datasources.yaml"
     echo ---; config_map observability grafana-dashboards "$dir/dashboards.yaml" "$dir/aisafe.json"
-    echo ---; sed "s|@OBSERVABILITY_CONFIG_HASH@|$(cat "$dir"/* "$out/observability.crt" | hash16)|" "$DEPLOY_DIR/manifests/observability.yaml"
+    echo ---; sed "s|@OBSERVABILITY_CONFIG_HASH@|$(cat "$dir"/* "$out/prometheus.crt" "$out/grafana.crt" | hash16)|" "$DEPLOY_DIR/manifests/observability.yaml"
   } | kube apply -f - > /dev/null
   for tool in deployment/prometheus deployment/loki deployment/jaeger deployment/grafana daemonset/fluent-bit; do
     kube -n observability rollout status "$tool" --timeout=600s
