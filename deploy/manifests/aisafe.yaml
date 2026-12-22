@@ -131,6 +131,13 @@ spec:
               value: aircraft-maintenance
             - name: RABBITMQ_PASSWORD
               valueFrom: { secretKeyRef: { name: aisafe-rabbitmq, key: aircraft-maintenance-password } }
+            # The aircraft event store, shared by the three replicas (postgres-aircraft-maintenance.yaml)
+            - name: EVENT_STORE_URL
+              value: jdbc:postgresql://postgres-aircraft-maintenance.aisafe.svc.cluster.local:5432/aircraft_events
+            - name: EVENT_STORE_USERNAME
+              value: aircraft-maintenance
+            - name: EVENT_STORE_PASSWORD
+              valueFrom: { secretKeyRef: { name: aisafe-postgres-aircraft-maintenance, key: password } }
           volumeMounts:
             - name: data
               mountPath: /data

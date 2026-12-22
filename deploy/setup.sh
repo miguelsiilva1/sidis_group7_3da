@@ -284,7 +284,7 @@ stage_app() {
   : "${VIP_FLIGHT_OPS:?missing in deploy/config.sh: add it from deploy/config.example.sh}"
   : "${VIP_RABBITMQ:?missing in deploy/config.sh: add it from deploy/config.example.sh}"
   prepare_images
-  log "Namespace, JWT secret, RabbitMQ passwords and the entries' configuration and certificate"
+  log "Namespace, JWT secret, RabbitMQ and PostgreSQL passwords and the entries' configuration and certificate"
   kube create namespace aisafe --dry-run=client -o yaml | kube apply -f - > /dev/null
   if ! kube -n aisafe get secret aisafe-jwt > /dev/null 2>&1; then
     jwt=$(head -c 32 /dev/urandom | base64)
@@ -296,6 +296,9 @@ stage_app() {
       rabbitmq_secrets+=("$user-password=$(random_secret)")
     done
     secret_yaml aisafe aisafe-rabbitmq "${rabbitmq_secrets[@]}" | kube apply -f - > /dev/null
+  fi
+  if ! kube -n aisafe get secret aisafe-postgres-aircraft-maintenance > /dev/null 2>&1; then
+    secret_yaml aisafe aisafe-postgres-aircraft-maintenance "password=$(random_secret)" | kube apply -f - > /dev/null
   fi
   # HTTPS on the virtual IPs: a self-signed certificate for all of them, made on a node (its
   # key never leaves the cluster) the first time and again when the virtual IPs change.
@@ -320,6 +323,10 @@ stage_app() {
       "$DEPLOY_DIR/manifests/rabbitmq.yaml" | kube apply -f - > /dev/null
   kube -n aisafe rollout status statefulset/rabbitmq --timeout=900s
   rabbitmq_users
+
+  log "PostgreSQL of the aircraft event store"
+  kube apply -f - < "$DEPLOY_DIR/manifests/postgres-aircraft-maintenance.yaml" > /dev/null
+  kube -n aisafe rollout status statefulset/postgres-aircraft-maintenance --timeout=600s
 
   log "Applying the manifests"
   sed -e "s|@VIP_AIRCRAFT_MAINTENANCE@|$VIP_AIRCRAFT_MAINTENANCE|g" -e "s|@VIP_LOGIN@|$VIP_LOGIN|g" \
