@@ -32,7 +32,7 @@ done
 source "$RUN/secrets.env"
 
 "$HERE/../pki/make-certs.sh"
-for name in "${SERVICES[@]}" rabbitmq keycloak entry; do
+for name in "${SERVICES[@]}" "${SERVICES[@]/#/postgres-}" rabbitmq keycloak entry; do
   mkdir -p "$RUN/tls/$name"
   install -m 644 "$HERE/../pki/out/$name.crt" "$RUN/tls/$name/tls.crt"
   install -m 644 "$HERE/../pki/out/$name.key" "$RUN/tls/$name/tls.key"

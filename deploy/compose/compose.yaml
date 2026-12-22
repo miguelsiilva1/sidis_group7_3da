@@ -21,7 +21,9 @@ x-environment: &environment
 
 x-postgres: &postgres
   image: postgres:18-alpine
-  command: [postgres, -c, shared_buffers=32MB, -c, max_connections=30]
+  # TLS with the certificate of each one. PostgreSQL only takes a private key that nobody else can read
+  entrypoint: [sh, -c, "install -o postgres -m 600 /tls/tls.key /tmp/tls.key && exec docker-entrypoint.sh \"$$@\"", sh]
+  command: [postgres, -c, shared_buffers=32MB, -c, max_connections=30, -c, ssl=on, -c, ssl_cert_file=/tls/tls.crt, -c, ssl_key_file=/tmp/tls.key]
   healthcheck:
     test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
     interval: 2s
@@ -47,7 +49,7 @@ x-aircraft-maintenance-environment: &aircraft-maintenance-environment
   OAUTH2_CLIENT_SECRET: ${AIRCRAFT_MAINTENANCE_CLIENT_SECRET:?run up.sh}
   RABBITMQ_USERNAME: aircraft-maintenance
   RABBITMQ_PASSWORD: ${RABBITMQ_AIRCRAFT_MAINTENANCE_PASSWORD}
-  EVENT_STORE_URL: jdbc:postgresql://postgres-aircraft-maintenance:5432/aircraft_events
+  EVENT_STORE_URL: jdbc:postgresql://postgres-aircraft-maintenance:5432/aircraft_events?sslmode=verify-full&sslrootcert=/tls/ca.crt
   EVENT_STORE_USERNAME: aircraft-maintenance
   EVENT_STORE_PASSWORD: ${POSTGRES_AIRCRAFT_MAINTENANCE_PASSWORD:?run up.sh}
   PEERS: >-
@@ -72,7 +74,7 @@ x-airports-routes-environment: &airports-routes-environment
   OAUTH2_CLIENT_SECRET: ${AIRPORTS_ROUTES_CLIENT_SECRET}
   RABBITMQ_USERNAME: airports-routes
   RABBITMQ_PASSWORD: ${RABBITMQ_AIRPORTS_ROUTES_PASSWORD}
-  SLOT_STORE_URL: jdbc:postgresql://postgres-airports-routes:5432/departure_slots
+  SLOT_STORE_URL: jdbc:postgresql://postgres-airports-routes:5432/departure_slots?sslmode=verify-full&sslrootcert=/tls/ca.crt
   SLOT_STORE_USERNAME: airports-routes
   SLOT_STORE_PASSWORD: ${POSTGRES_AIRPORTS_ROUTES_PASSWORD:?run up.sh}
   PEERS: >-
@@ -97,7 +99,7 @@ x-flight-ops-environment: &flight-ops-environment
   OAUTH2_CLIENT_SECRET: ${FLIGHT_OPS_CLIENT_SECRET}
   RABBITMQ_USERNAME: flight-ops
   RABBITMQ_PASSWORD: ${RABBITMQ_FLIGHT_OPS_PASSWORD}
-  SAGA_STORE_URL: jdbc:postgresql://postgres-flight-ops:5432/sagas
+  SAGA_STORE_URL: jdbc:postgresql://postgres-flight-ops:5432/sagas?sslmode=verify-full&sslrootcert=/tls/ca.crt
   SAGA_STORE_USERNAME: flight-ops
   SAGA_STORE_PASSWORD: ${POSTGRES_FLIGHT_OPS_PASSWORD:?run up.sh}
   PEERS: >-
@@ -172,16 +174,19 @@ services:
   # the aircraft event store
   postgres-aircraft-maintenance:
     <<: *postgres
+    volumes: ["./.run/tls/postgres-aircraft-maintenance:/tls:ro"]
     environment: { POSTGRES_DB: aircraft_events, POSTGRES_USER: aircraft-maintenance, POSTGRES_PASSWORD: "${POSTGRES_AIRCRAFT_MAINTENANCE_PASSWORD}" }
 
   # the departure slots (step T2)
   postgres-airports-routes:
     <<: *postgres
+    volumes: ["./.run/tls/postgres-airports-routes:/tls:ro"]
     environment: { POSTGRES_DB: departure_slots, POSTGRES_USER: airports-routes, POSTGRES_PASSWORD: "${POSTGRES_AIRPORTS_ROUTES_PASSWORD}" }
 
   # the state of the SFO Sagas
   postgres-flight-ops:
     <<: *postgres
+    volumes: ["./.run/tls/postgres-flight-ops:/tls:ro"]
     environment: { POSTGRES_DB: sagas, POSTGRES_USER: flight-ops, POSTGRES_PASSWORD: "${POSTGRES_FLIGHT_OPS_PASSWORD}" }
 
   rabbitmq:
