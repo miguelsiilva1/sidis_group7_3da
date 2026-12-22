@@ -38,7 +38,7 @@ All endpoints are authenticated via **JWT** (issued by Keycloak, checked by each
 | API docs       | SpringDoc OpenAPI (Swagger UI)                                   |
 | Validation     | Jakarta Validation + Hibernate Validator                         |
 | Utilities      | Lombok                                                           |
-| Build          | Maven (wrapper included - no local install required), Jib images |
+| Build          | Maven (wrapper included - no local install required), Docker images (`Dockerfile`) |
 | Infrastructure | Proxmox VMs, k3s, MetalLB (virtual IPs), Envoy (entry), Keycloak, RabbitMQ, PostgreSQL, vigia |
 
 ## Architecture

@@ -1,6 +1,6 @@
 # 0004 - Multi-stage Dockerfile, non-root, next to Jib
 
-**Status:** Proposed (the group chooses which one the CI uses)
+**Status:** Accepted
 
 ## Context
 WP5 asks for a Docker image per service built in several stages and running as a non-root user.
@@ -15,7 +15,10 @@ the process runs as `aisafe` and the service reports UP.
 - Keep Jib and set `container.user`: non-root, but not a multi-stage build as asked.
 
 ## Consequences
-- The CI should build with this Dockerfile (or Jib with a non-root user), not both. To decide when
-  the pipeline is reviewed.
-- Deploying from GitHub to a laptop's k3s needs a self-hosted runner, or the pipeline only publishes
-  the images and a script applies them. To decide in another ADR.
+- GitHub Actions builds and publishes the images with this Dockerfile (`images.yml`), the same that
+  `deploy/compose` and the k3s of one computer use.
+- Jib stays for one case: a cluster of other machines with `IMAGES=local`, where the images are made on a
+  computer without Docker, maybe with another processor. The pods set the user 10001 themselves
+  (`runAsNonRoot`), so they do not run as root with those images either.
+- GitHub cannot reach a cluster at home. The pipeline deploys to a k3s that it creates on the runner, with the
+  same script (`deploy/setup.sh`), and runs the checks there (`ci.yml`, job `deploy`).
