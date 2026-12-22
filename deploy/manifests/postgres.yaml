@@ -181,7 +181,8 @@ spec:
       containers:
         - name: postgres
           image: postgres:18-alpine
-          args: [-c, shared_buffers=32MB, -c, max_connections=30, -c, ssl=on,
+          # Room for 6 replicas (5 connections each): two sets of them during a Blue-Green deployment
+          args: [-c, shared_buffers=32MB, -c, max_connections=45, -c, ssl=on,
                  -c, ssl_cert_file=/tls/tls.crt, -c, ssl_key_file=/tls/tls.key]
           ports:
             - containerPort: 5432

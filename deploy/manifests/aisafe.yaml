@@ -505,7 +505,8 @@ spec:
       targetPort: 10082
 ---
 # ===================== flight-ops =====================
-# Same shape as aircraft-maintenance (see there for the comments).
+# Same shape as aircraft-maintenance (see there for the comments), plus a colour: deploy/blue-green.sh makes
+# a second set of replicas (flight-ops-green-3..5) with the new version, and moves the clients to it.
 # Stable replica names (flight-ops-0.flight-ops...): node ids and peer list.
 apiVersion: v1
 kind: Service
@@ -517,6 +518,22 @@ spec:
   publishNotReadyAddresses: true
   selector:
     app: flight-ops
+  ports:
+    - name: https
+      port: 8083
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flight-ops-live
+  namespace: aisafe
+spec:
+  # The replicas that the entries send the clients to: those of this colour
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: flight-ops
+    color: blue
   ports:
     - name: https
       port: 8083
@@ -555,10 +572,12 @@ spec:
   selector:
     matchLabels:
       app: flight-ops
+      color: blue
   template:
     metadata:
       labels:
         app: flight-ops
+        color: blue
       annotations:
         # Starts again when the certificates or the secrets change
         aisafe/config: "@SERVICES_CONFIG_HASH@"
@@ -614,6 +633,12 @@ spec:
                 https://flight-ops-0.flight-ops.aisafe.svc.cluster.local:8083,
                 https://flight-ops-1.flight-ops.aisafe.svc.cluster.local:8083,
                 https://flight-ops-2.flight-ops.aisafe.svc.cluster.local:8083
+            # The other colour, which only exists during a Blue-Green deployment
+            - name: MIRROR_PEERS
+              value: >-
+                https://flight-ops-green-3.flight-ops.aisafe.svc.cluster.local:8083,
+                https://flight-ops-green-4.flight-ops.aisafe.svc.cluster.local:8083,
+                https://flight-ops-green-5.flight-ops.aisafe.svc.cluster.local:8083
             - name: SEED_NODE
               value: flight-ops-0
             # Refuse new requests 3 s before stopping: the entries check readiness every second.

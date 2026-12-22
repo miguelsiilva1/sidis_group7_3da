@@ -187,6 +187,20 @@ It sends requests without pause to the virtual IPs while it causes one failure a
 killed, a deploy, a node powered off, a node frozen), and counts the requests that failed
 or got a wrong answer. Run it from a computer that reaches the virtual IPs (Linux, macOS or WSL).
 
+## Blue-Green deployment of flight-ops
+
+```bash
+deploy/blue-green.sh start IMAGE   # Green: three replicas with the new version, without clients
+deploy/blue-green.sh switch        # the clients go to Green
+deploy/blue-green.sh rollback      # back to Blue, at once
+deploy/blue-green.sh finish        # Blue gets the new version and the clients; Green is removed
+deploy/blue-green.sh status        # who has the clients, and the version of each replica
+```
+
+After a rollback, `remove` takes Green away. Both colours keep the same data, so nothing written to Green is lost
+([ADR 0008](../docs/adr/0008-blue-green-flight-ops.md)). `deploy/manifests/failure-test.sh blue-green` goes through all the
+steps with continuous requests and counts the ones that fail (`NEW_IMAGE` gives the version).
+
 ## Watching it live (demo dashboard)
 
 ```sh

@@ -11,6 +11,7 @@
 #   flight-ops-crash a flight-ops replica is killed
 #   rabbitmq-crash  a RabbitMQ broker is killed (Assignment 2: events and the Saga's commands)
 #   deploy          every service restarts, one replica at a time (as deploy/setup.sh does)
+#   blue-green      flight-ops goes to Green, back to Blue (rollback), to Green again, and ends (blue-green.sh)
 #   node-off        a node loses power
 #   node-freeze     a node freezes (its kernel stops; the watchdog has to restart it)
 #
@@ -28,9 +29,9 @@ TARGET_NODE=${TARGET_NODE:-${NODE_IPS[${#NODE_IPS[@]}-1]}}   # the node hit by n
 INTERVAL=${INTERVAL:-0.2}                     # pause between requests, in each worker
 SETTLE=${SETTLE:-15}                          # seconds of traffic once the system is back to normal
 MAX_RECOVERY=${MAX_RECOVERY:-600}             # seconds to wait for the system to be normal again
-ALL_SCENARIOS=(replica-crash routes-crash flight-ops-crash rabbitmq-crash deploy node-off node-freeze)
+ALL_SCENARIOS=(replica-crash routes-crash flight-ops-crash rabbitmq-crash deploy blue-green node-off node-freeze)
 # On a single node (deploy/config.laptop.sh) there is nothing to take over from a broker or a node
-[ "${#NODE_IPS[@]}" -gt 1 ] || ALL_SCENARIOS=(replica-crash routes-crash flight-ops-crash deploy)
+[ "${#NODE_IPS[@]}" -gt 1 ] || ALL_SCENARIOS=(replica-crash routes-crash flight-ops-crash deploy blue-green)
 
 # Milliseconds since 1970. The date of macOS has no milliseconds: perl, which macOS has, gives them.
 if [[ $(date +%s%3N) =~ ^[0-9]+$ ]]; then
@@ -282,6 +283,8 @@ cause() {
       kube -n aisafe rollout status statefulset/aircraft-maintenance --timeout=600s
       kube -n aisafe rollout status statefulset/airports-routes --timeout=600s
       kube -n aisafe rollout status statefulset/flight-ops --timeout=600s ;;
+    blue-green)
+      for step in start switch rollback switch finish; do deploy/blue-green.sh "$step" ${NEW_IMAGE:-} || return 1; sleep 5; done ;;
     node-off) node_kernel o ;;
     node-freeze) node_kernel c ;;
     *) echo "Unknown scenario: $1 (known: ${ALL_SCENARIOS[*]})" >&2; return 1 ;;
@@ -351,7 +354,7 @@ for scenario in "${scenarios[@]}"; do
   t0=$(now_ms)
   cause "$scenario"
   recovered=yes
-  if [ "$scenario" = deploy ]; then   # the restart already finished: nothing left to notice
+  if [ "$scenario" = deploy ] || [ "$scenario" = blue-green ]; then   # the restart already finished: nothing left to notice
     wait_normal "$MAX_RECOVERY" || recovered=no
   else
     wait_recovery || recovered=no

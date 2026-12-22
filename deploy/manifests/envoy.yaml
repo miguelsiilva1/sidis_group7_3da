@@ -505,7 +505,7 @@ static_resources:
         cluster_name: flight-ops
         endpoints:
           - lb_endpoints:
-              - endpoint: { address: { socket_address: { address: flight-ops.aisafe.svc.cluster.local, port_value: 8083 } } }
+              - endpoint: { address: { socket_address: { address: flight-ops-live.aisafe.svc.cluster.local, port_value: 8083 } } }
       # Only replicas that say they are ready get requests: one that stops answering is left out
       # after ~2 s, without waiting for k3s to notice that its VM is gone.
       health_checks:

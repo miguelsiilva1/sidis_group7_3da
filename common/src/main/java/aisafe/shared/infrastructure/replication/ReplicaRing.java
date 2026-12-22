@@ -61,6 +61,11 @@ public class ReplicaRing {
         return members.stream().filter(m -> m.nodeId().equals(nodeId)).findFirst();
     }
 
+    /** The replica in this position, from 0. */
+    public String at(int position) {
+        return members.get(position % members.size()).nodeId();
+    }
+
     /** The next replica in the ring; a replica that is not in the ring has no successor. */
     public Optional<String> successorOf(String nodeId) {
         for (int i = 0; i < members.size(); i++) {

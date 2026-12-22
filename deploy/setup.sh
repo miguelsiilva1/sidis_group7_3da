@@ -344,6 +344,10 @@ stage_app() {
   : "${VIP_AIRPORTS_ROUTES:?missing in deploy/config.sh: add it from deploy/config.example.sh}"
   : "${VIP_FLIGHT_OPS:?missing in deploy/config.sh: add it from deploy/config.example.sh}"
   : "${VIP_RABBITMQ:?missing in deploy/config.sh: add it from deploy/config.example.sh}"
+  if [ "$(kube -n aisafe get service flight-ops-live -o 'jsonpath={.spec.selector.color}' < /dev/null 2> /dev/null)" = green ]; then
+    echo "The clients of flight-ops are on Green: end that deployment first (deploy/blue-green.sh finish or rollback)." >&2
+    return 1
+  fi
   prepare_images
   log "Namespace, certificates, passwords and the entries' configuration"
   kube create namespace aisafe --dry-run=client -o yaml | kube apply -f - > /dev/null
