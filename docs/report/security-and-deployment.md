@@ -108,11 +108,12 @@ The installation on three machines has not been repeated since Keycloak and mutu
 | Build and unit tests (1312) | done |
 | Whole system in Docker Compose, TLS checks and Postman collections with Newman | done |
 | Images built and published in the GitHub registry, tagged with the commit | done |
-| Contract tests, and the tests of the alerts | written, run on a computer; **[TO DO]** first run on GitHub |
-| Deployment to a k3s cluster created on the runner, with the checks and a Blue-Green rollback | written, run on a computer; **[TO DO]** first run on GitHub |
+| Contract tests, and the tests of the alerts | done |
+| Deployment to a k3s cluster created on the runner, with the checks and a Blue-Green rollback | done |
 
 GitHub cannot reach a cluster at home, so the pipeline creates one on the runner with the same script that deploys
-anywhere else (ADR 0004).
+anywhere else (ADR 0004). In the run of 22/12/2026 every stage passed in under 10 minutes; the Blue-Green deployment had
+4879 requests and 0 failed.
 
 ### Contracts
 
