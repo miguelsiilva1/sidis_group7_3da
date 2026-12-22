@@ -1,7 +1,11 @@
 package aisafe.airportsroutes.infrastructure;
 
+import aisafe.airports.domain.AircraftCertification;
+import aisafe.airports.domain.AircraftCertificationRepository;
 import aisafe.airports.domain.Airport;
 import aisafe.airports.domain.AirportRepository;
+import aisafe.airports.domain.IataCode;
+import aisafe.airports.domain.ModelName;
 import aisafe.airports.domain.Runway;
 import aisafe.routes.domain.Route;
 import aisafe.routes.domain.RouteRepository;
@@ -28,15 +32,18 @@ public class Bootstrap implements ApplicationRunner {
 
     private final AirportRepository airportRepository;
     private final RouteRepository routeRepository;
+    private final AircraftCertificationRepository certificationRepository;
     private final String nodeId;
     private final String seedNode;
 
     public Bootstrap(AirportRepository airportRepository,
             RouteRepository routeRepository,
+            AircraftCertificationRepository certificationRepository,
             @Value("${aisafe.node.id}") String nodeId,
             @Value("${aisafe.bootstrap.seed-node:}") String seedNode) {
         this.airportRepository = airportRepository;
         this.routeRepository = routeRepository;
+        this.certificationRepository = certificationRepository;
         this.nodeId = nodeId;
         this.seedNode = seedNode;
     }
@@ -70,6 +77,16 @@ public class Bootstrap implements ApplicationRunner {
             airportRepository.save(new Airport("LHR", "Heathrow Airport", "London", "United Kingdom",
                     "Northern Europe", "Europe/London", 51.4775, -0.4614,
                     List.of(new Runway("09L/27R", 3902, "090/270"), new Runway("09R/27L", 3658, "090/270"))));
+        }
+
+        // Step T2 of the SFO Saga only takes flights between airports certified for the model. The
+        // Boeing 737 MAX is left out on purpose: a flight with one is refused.
+        if (certificationRepository.count() == 0) {
+            for (String airport : List.of("LIS", "OPO", "MAD", "CDG", "LHR")) {
+                for (String model : List.of("Airbus A320neo", "Embraer E195-E2")) {
+                    certificationRepository.save(new AircraftCertification(new IataCode(airport), new ModelName(model)));
+                }
+            }
         }
 
         // bootstrap for routes package
