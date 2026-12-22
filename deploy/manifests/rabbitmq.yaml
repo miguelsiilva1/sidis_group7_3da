@@ -16,7 +16,7 @@ metadata:
   namespace: aisafe
 data:
   enabled_plugins: |
-    [rabbitmq_management].
+    [rabbitmq_management, rabbitmq_prometheus].
   rabbitmq.conf: |
     # The three brokers find each other by their stable names (StatefulSet + headless service).
     cluster_formation.peer_discovery_backend = classic_config
@@ -43,6 +43,11 @@ data:
     management.ssl.cacertfile = /tls/ca.crt
     management.ssl.certfile = /tls/tls.crt
     management.ssl.keyfile = /tls/tls.key
+    # The metrics, for Prometheus (inside the cluster only)
+    prometheus.ssl.port = 15691
+    prometheus.ssl.cacertfile = /tls/ca.crt
+    prometheus.ssl.certfile = /tls/tls.crt
+    prometheus.ssl.keyfile = /tls/tls.key
 ---
 # Stable names for the brokers (rabbitmq-0.rabbitmq...), also before they are ready: they need
 # each other to form the cluster.
@@ -129,6 +134,7 @@ spec:
           ports:
             - containerPort: 5671
             - containerPort: 15671
+            - containerPort: 15691
             - containerPort: 25672
             - containerPort: 4369
           env:

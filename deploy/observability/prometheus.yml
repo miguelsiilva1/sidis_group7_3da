@@ -1,0 +1,55 @@
+# Metrics of AISafe, every 5 s. The pods are found by asking Kubernetes, so replicas that come and go (also
+# those of a Blue-Green deployment) are followed without touching this file.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+rule_files: [/etc/prometheus/alerts.yml]
+
+scrape_configs:
+  # The entry (Envoy): every request to the three services passes here, from clients and between services
+  - job_name: entry
+    scheme: https
+    metrics_path: /stats/prometheus
+    tls_config: &tls
+      ca_file: /tls/ca.crt
+      cert_file: /tls/tls.crt
+      key_file: /tls/tls.key
+      server_name: entry.aisafe.svc.cluster.local
+    kubernetes_sd_configs: &pods
+      - role: pod
+        namespaces: { names: [aisafe] }
+    relabel_configs:
+      # One target per pod, whatever ports it declares
+      - { source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_container_port_number], regex: entry;10443, action: keep }
+      - { source_labels: [__meta_kubernetes_pod_ip], target_label: __address__, replacement: "$1:9902" }
+      - { source_labels: [__meta_kubernetes_pod_name], target_label: pod }
+    metric_relabel_configs:
+      # Of the hundreds of metrics of Envoy, those about the requests
+      - { source_labels: [__name__], regex: "envoy_http_downstream_rq_(total|xx|time_bucket|time_count|time_sum)|envoy_cluster_membership_(healthy|total)", action: keep }
+
+  # The depth of each queue, with its name
+  - job_name: rabbitmq
+    scheme: https
+    metrics_path: /metrics/detailed
+    params: { family: [queue_coarse_metrics] }
+    tls_config:
+      <<: *tls
+      server_name: rabbitmq.aisafe.svc.cluster.local
+    kubernetes_sd_configs: *pods
+    relabel_configs:
+      - { source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_container_port_number], regex: rabbitmq;5671, action: keep }
+      - { source_labels: [__meta_kubernetes_pod_ip], target_label: __address__, replacement: "$1:15691" }
+      - { source_labels: [__meta_kubernetes_pod_name], target_label: pod }
+
+  # What only the services know: Sagas, circuit breakers, JVM (Micrometer, on the port of the probes)
+  - job_name: services
+    metrics_path: /actuator/prometheus
+    kubernetes_sd_configs: *pods
+    relabel_configs:
+      - { source_labels: [__meta_kubernetes_pod_label_app], regex: aircraft-maintenance|airports-routes|flight-ops, action: keep }
+      - { source_labels: [__meta_kubernetes_pod_container_init], regex: "true", action: drop }
+      - { source_labels: [__meta_kubernetes_pod_ip], target_label: __address__, replacement: "$1:9090" }
+      - { source_labels: [__address__], target_label: instance }
+      - { source_labels: [__meta_kubernetes_pod_label_app], target_label: service }
+      - { source_labels: [__meta_kubernetes_pod_name], target_label: pod }

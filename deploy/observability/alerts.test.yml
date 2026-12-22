@@ -1,0 +1,50 @@
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+
+tests:
+  # 10% of the Sagas compensated: fires. 2%: does not.
+  - interval: 15s
+    input_series:
+      - { series: 'aisafe_saga_finished_total{outcome="completed"}', values: "0+9x40" }
+      - { series: 'aisafe_saga_finished_total{outcome="compensated"}', values: "0+1x40" }
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: SagaCompensationRateHigh
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations: { summary: "10% of the Sagas of the last 5 minutes were compensated (limit: 5%)" }
+  - interval: 15s
+    input_series:
+      - { series: 'aisafe_saga_finished_total{outcome="completed"}', values: "0+49x40" }
+      - { series: 'aisafe_saga_finished_total{outcome="compensated"}', values: "0+1x40" }
+    alert_rule_test:
+      - { eval_time: 6m, alertname: SagaCompensationRateHigh, exp_alerts: [] }
+
+  # Opens at 1 min, and tries again (half-open) once: fires 1 minute later, not before. Closed again: stops.
+  - interval: 15s
+    input_series:
+      - { series: 'resilience4j_circuitbreaker_state{pod="flight-ops-0",name="airports-routes",state="open"}', values: "0x3 1x1 0 1x3 0x10" }
+      - { series: 'resilience4j_circuitbreaker_state{pod="flight-ops-0",name="airports-routes",state="half_open"}', values: "0x3 0x1 1 0x3 0x10" }
+    alert_rule_test:
+      - { eval_time: 1m45s, alertname: CircuitBreakerOpen, exp_alerts: [] }
+      - eval_time: 2m
+        alertname: CircuitBreakerOpen
+        exp_alerts:
+          - exp_labels: { severity: critical, pod: flight-ops-0, name: airports-routes }
+            exp_annotations: { summary: "Circuit breaker airports-routes of flight-ops-0 has not closed for more than 1 minute" }
+      - { eval_time: 4m, alertname: CircuitBreakerOpen, exp_alerts: [] }
+
+  # flight-ops answers between 500 and 1000 ms; airports-routes below 100 ms
+  - interval: 15s
+    input_series:
+      - { series: 'envoy_http_downstream_rq_time_bucket{envoy_http_conn_manager_prefix="flight-ops",le="500"}', values: "0x40" }
+      - { series: 'envoy_http_downstream_rq_time_bucket{envoy_http_conn_manager_prefix="flight-ops",le="1000"}', values: "0+10x40" }
+      - { series: 'envoy_http_downstream_rq_time_bucket{envoy_http_conn_manager_prefix="flight-ops",le="+Inf"}', values: "0+10x40" }
+      - { series: 'envoy_http_downstream_rq_time_bucket{envoy_http_conn_manager_prefix="airports-routes",le="100"}', values: "0+10x40" }
+      - { series: 'envoy_http_downstream_rq_time_bucket{envoy_http_conn_manager_prefix="airports-routes",le="+Inf"}', values: "0+10x40" }
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: LatencyP95High
+        exp_alerts:
+          - exp_labels: { severity: warning, envoy_http_conn_manager_prefix: flight-ops }
+            exp_annotations: { summary: "p95 of flight-ops is 975 ms (limit: 500 ms)" }

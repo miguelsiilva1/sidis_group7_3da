@@ -10,7 +10,8 @@
 # for its Service names and for every replica behind its headless Service
 # (<name>-0.<name>.aisafe.svc.cluster.local, ...), and can act as server and as client, which is
 # what mutual TLS needs. "entry" is the entry of the system: clients see its certificate, and it shows
-# it to the services. "postman" is the client of the tests. Signatures are SHA-256 with RSA.
+# it to the services. "postman" is the client of the tests, and "observability" is Prometheus (a client)
+# and Grafana. Signatures are SHA-256 with RSA.
 #
 # CERT_IPS="192.168.1.220 ...": the virtual IPs and the nodes, where clients reach the entry and Keycloak.
 set -euo pipefail
@@ -19,7 +20,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OUT=$HERE/out
 NAMESPACE=aisafe
 DAYS=${DAYS:-365}
-COMPONENTS=(airports-routes aircraft-maintenance flight-ops rabbitmq keycloak entry postman
+COMPONENTS=(airports-routes aircraft-maintenance flight-ops rabbitmq keycloak entry postman observability
   postgres-airports-routes postgres-aircraft-maintenance postgres-flight-ops)
 
 mkdir -p "$OUT"
@@ -50,7 +51,7 @@ names_of() {
   printf 'DNS:%s,' "$1" "$1.$NAMESPACE" "$1.$NAMESPACE.svc" "$host" "*.$host" "$1-client.$NAMESPACE.svc.cluster.local"
   # The services call each other through the entry of their own node, by these names
   [ "$1" != entry ] || printf 'DNS:%s,' aircraft-maintenance-local airports-routes-local
-  if [ "$1" = entry ] || [ "$1" = keycloak ]; then
+  if [ "$1" = entry ] || [ "$1" = keycloak ] || [ "$1" = observability ]; then
     for ip in ${CERT_IPS:-}; do printf 'IP:%s,' "$ip"; done
   fi
   printf 'DNS:localhost'

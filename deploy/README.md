@@ -201,6 +201,14 @@ After a rollback, `remove` takes Green away. Both colours keep the same data, so
 ([ADR 0008](../docs/adr/0008-blue-green-flight-ops.md)). `deploy/manifests/failure-test.sh blue-green` goes through all the
 steps with continuous requests and counts the ones that fail (`NEW_IMAGE` gives the version).
 
+It needs about 1.2 GB more of memory while Green exists. On one computer with 8 GB for Docker, do not run it together with
+the observability tools: there the node ran out of memory, and killed the entry.
+
+## Observability
+
+`deploy/setup.sh observability` adds Prometheus with the alerts, Grafana, Loki and Jaeger, in the namespace
+`observability` (about 1 GB more of memory). See [`docs/observability.md`](../docs/observability.md).
+
 ## Watching it live (demo dashboard)
 
 ```sh

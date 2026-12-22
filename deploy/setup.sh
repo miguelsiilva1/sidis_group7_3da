@@ -11,6 +11,8 @@
 #   deploy/setup.sh vigia         #   the watcher of the machines
 #   deploy/setup.sh check         #   waits until everything is normal and tries a few requests
 # Several stages can be given: deploy/setup.sh app check
+# Only when asked for, as it needs about 1 GB more of memory:
+#   deploy/setup.sh observability #   Prometheus with the alerts, Grafana, Loki and Jaeger (after app)
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 REPO_DIR=$(cd "$DEPLOY_DIR/.." && pwd)
@@ -76,7 +78,7 @@ docker_node() {
     log "k3s $K3S_VERSION in the container $K3S_CONTAINER"
     docker run -d --name "$K3S_CONTAINER" --hostname "${NODE_NAMES[0]}" --privileged --restart unless-stopped \
       --tmpfs /run --tmpfs /var/run -v "$K3S_CONTAINER:/var/lib/rancher/k3s" \
-      -p 127.0.0.1:6443:6443 -p 127.0.0.1:10441-10443:30441-30443 -p 127.0.0.1:10445-10446:30445-30446 \
+      -p 127.0.0.1:6443:6443 -p 127.0.0.1:10441-10443:30441-30443 -p 127.0.0.1:10445-10447:30445-30447 \
       -p 127.0.0.1:30810-30812:30810-30812 -p 127.0.0.1:30820-30822:30820-30822 -p 127.0.0.1:30830-30832:30830-30832 \
       "rancher/k3s:${K3S_VERSION/+/-}" server --node-name "${NODE_NAMES[0]}" --disable servicelb,traefik,metrics-server > /dev/null
   else
@@ -438,6 +440,42 @@ stage_vigia() {
 
 # --- check ------------------------------------------------------------------------------------
 
+# A ConfigMap as YAML, with these files
+config_map() {   # config_map NAMESPACE NAME FILE...
+  printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: %s\n  namespace: %s\ndata:\n' "$2" "$1"
+  shift 2
+  local file
+  for file in "$@"; do
+    printf '  %s: |\n' "$(basename "$file")"
+    sed 's/^/    /' "$file"
+  done
+}
+
+stage_observability() {
+  local dir=$DEPLOY_DIR/observability out=$DEPLOY_DIR/pki/out tool
+  log "Prometheus, Grafana, Loki and Jaeger"
+  kube create namespace observability --dry-run=client -o yaml | kube apply -f - > /dev/null
+  certificates
+  if ! kube -n observability get secret grafana > /dev/null 2>&1; then
+    secret_yaml observability grafana "admin-password=$(random_secret)" | kube apply -f - > /dev/null
+  fi
+  {
+    secret_yaml observability tls-observability "tls.crt=$(cat "$out/observability.crt")" \
+      "tls.key=$(cat "$out/observability.key")" "ca.crt=$(cat "$out/ca.crt")"
+    echo ---; config_map observability prometheus "$dir/prometheus.yml" "$dir/alerts.yml"
+    echo ---; config_map observability loki "$dir/loki.yaml"
+    echo ---; config_map observability fluent-bit "$dir/fluent-bit.yaml"
+    echo ---; config_map observability grafana-datasources "$dir/datasources.yaml"
+    echo ---; config_map observability grafana-dashboards "$dir/dashboards.yaml" "$dir/aisafe.json"
+    echo ---; sed "s|@OBSERVABILITY_CONFIG_HASH@|$(cat "$dir"/* "$out/observability.crt" | hash16)|" "$DEPLOY_DIR/manifests/observability.yaml"
+  } | kube apply -f - > /dev/null
+  for tool in deployment/prometheus deployment/loki deployment/jaeger deployment/grafana daemonset/fluent-bit; do
+    kube -n observability rollout status "$tool" --timeout=600s
+  done
+  if [ "$MACHINES" = docker ]; then tool=localhost:10447; else tool=${NODE_IPS[0]}:30447; fi
+  echo "Grafana: https://$tool (user admin; password: NAMESPACE=observability deploy/secret.sh grafana admin-password)"
+}
+
 stage_check() {
   log "Waiting until everything is normal"
   wait_normal 900
@@ -490,7 +528,7 @@ stages=("$@")
 [ "${#stages[@]}" -gt 0 ] || stages=(machines cluster app vigia check)
 for stage in "${stages[@]}"; do
   case $stage in
-    machines | cluster | app | vigia | check) "stage_$stage" ;;
-    *) echo "Unknown stage: $stage (machines, cluster, app, vigia, check)" >&2; exit 1 ;;
+    machines | cluster | app | vigia | check | observability) "stage_$stage" ;;
+    *) echo "Unknown stage: $stage (machines, cluster, app, vigia, check, observability)" >&2; exit 1 ;;
   esac
 done

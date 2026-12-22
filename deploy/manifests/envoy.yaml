@@ -7,6 +7,7 @@
 #   10446 -> RabbitMQ management (console and API)
 # Mutual TLS, only for the services' calls from inside the cluster (aircraft-maintenance-local, airports-routes-local):
 #   10081 -> aircraft-maintenance replicas   10082 -> airports-routes replicas
+# Mutual TLS, the metrics of this entry, for Prometheus: 9902
 # Mutual TLS, one replica each, for the tests: 30810-30812, 30820-30822, 30830-30832
 static_resources:
   listeners:
@@ -404,7 +405,36 @@ static_resources:
                       routes:
                         - match: { prefix: "/" }
                           route: { cluster: rabbitmq, timeout: 30s }
+    # The metrics, for Prometheus: this page of the administration interface, which itself only listens inside
+    # the pod. Mutual TLS, and no Service leads here.
+    - name: metrics
+      address: { socket_address: { address: 0.0.0.0, port_value: 9902 } }
+      filter_chains:
+        - transport_socket: *internal_tls
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: metrics
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+                route_config:
+                  virtual_hosts:
+                    - name: metrics
+                      domains: ["*"]
+                      routes:
+                        - match: { path: /stats/prometheus, headers: [{ name: ":method", string_match: { exact: GET } }] }
+                          route: { cluster: admin }
+
   clusters:
+    - name: admin
+      load_assignment:
+        cluster_name: admin
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 9901 } } }
     - name: aircraft-maintenance
       # Mutual TLS: the entry shows its certificate, and checks that of the service.
       transport_socket: &aircraft_maintenance_tls
@@ -606,3 +636,6 @@ static_resources:
       connect_timeout: 1s
       transport_socket: *flight_ops_tls
       load_assignment: { cluster_name: flight-ops-2, endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: flight-ops-2.flight-ops.aisafe.svc.cluster.local, port_value: 8083 } } } }] }] }
+
+admin:
+  address: { socket_address: { address: 127.0.0.1, port_value: 9901 } }

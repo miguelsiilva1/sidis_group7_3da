@@ -1,0 +1,34 @@
+# The three alerts of WP2. Tested in alerts.test.yml: promtool test rules alerts.test.yml
+groups:
+  - name: aisafe
+    rules:
+      # The services' latency and errors as clients see them, measured at the entry
+      - record: aisafe:request_duration_ms:p95_5m
+        expr: >-
+          histogram_quantile(0.95, sum by (envoy_http_conn_manager_prefix, le) (
+          rate(envoy_http_downstream_rq_time_bucket{envoy_http_conn_manager_prefix=~"aircraft-maintenance|airports-routes|flight-ops"}[5m])))
+
+      - alert: SagaCompensationRateHigh
+        # Of the Sagas that ended in the last 5 minutes, more than 5% were compensated
+        expr: >-
+          sum(increase(aisafe_saga_finished_total{outcome="compensated"}[5m]))
+          / sum(increase(aisafe_saga_finished_total[5m])) > 0.05
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the Sagas of the last 5 minutes were compensated (limit: 5%)"
+
+      - alert: CircuitBreakerOpen
+        # Half-open counts too: a breaker that tries again every few seconds and fails is still not closed,
+        # and each attempt would start the minute again
+        expr: sum by (pod, name) (resilience4j_circuitbreaker_state{state=~"open|half_open"}) > 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Circuit breaker {{ $labels.name }} of {{ $labels.pod }} has not closed for more than 1 minute"
+
+      - alert: LatencyP95High
+        expr: aisafe:request_duration_ms:p95_5m > 500
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "p95 of {{ $labels.envoy_http_conn_manager_prefix }} is {{ $value | humanize }} ms (limit: 500 ms)"

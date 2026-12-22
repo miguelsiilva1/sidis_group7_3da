@@ -17,6 +17,11 @@ jobs:
       - name: Validate docs structure
         run: python3 scripts/check-docs.py
 
+      - name: Test the alerts of Prometheus
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/w:ro" -w /w \
+            prom/prometheus:v3.17.0 test rules alerts.test.yml
+
   test:
     runs-on: ubuntu-latest
 
@@ -99,8 +104,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Deploy to the cluster
-        run: deploy/setup.sh
+      - name: Deploy to the cluster, with the observability tools
+        run: deploy/setup.sh machines cluster app observability check
 
       - name: TLS checks and Postman collections (Newman)
         run: deploy/test.sh
