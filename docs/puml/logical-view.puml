@@ -13,7 +13,7 @@ interface "Flights API" as foApi
 interface "Airports & Routes API" as arApi
 interface "Aircraft & Maintenance API" as amApi
 
-component "login" as login
+component "Keycloak" as login
 component "flight-ops" as fo
 component "airports-routes" as ar
 component "aircraft-maintenance" as am
@@ -39,7 +39,7 @@ amInternal -- am
 
 note as contracts
   <b>Provided interfaces</b>
-  Auth API: /api/auth
+  Auth API: /realms/aisafe (OAuth2)
   Flights API: /api/flights
   Airports & Routes API: /api/airports, /api/routes, /api/network
   Aircraft & Maintenance API: /api/aircrafts, /api/aircraftModels, /api/maintenance
@@ -50,7 +50,7 @@ note as contracts
   <b>Every component</b> runs as 3 equal replicas, each with its own database,
   which also offer and require /internal/replicas/** among themselves
   (forwarding, replication, sync). Dependencies between services go one way:
-  flight-ops -> airports-routes -> aircraft-maintenance. Nobody calls login:
-  the services check the JWT themselves.
+  flight-ops -> airports-routes -> aircraft-maintenance. The services
+  check the JWT themselves, and ask Keycloak only for their own token and its keys.
 end note
 @enduml

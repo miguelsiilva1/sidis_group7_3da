@@ -43,14 +43,13 @@ All endpoints are authenticated via **JWT** (issued by Keycloak, checked by each
 
 ## Architecture
 
-The system is made of four services and a shared library, one Maven module each:
+The system is made of three services and a shared library, one Maven module each:
 
 | Module                 | Owns                                                               | Port | Calls                                                   |
 | ---------------------- | ------------------------------------------------------------------ | ---- | ------------------------------------------------------- |
 | `aircraft-maintenance` | aircraft, aircraft models, maintenance records, templates, parts   | 8081 | -                                                       |
 | `airports-routes`      | airports, certifications, routes, route history                    | 8082 | aircraft-maintenance (C1, C3)                           |
 | `flight-ops`           | scheduled flights (Saga), utilization reports                      | 8083 | airports-routes (C2, C5), aircraft-maintenance (C1, C4) |
-| `login`                | accounts; issues the JWT in development only (on a cluster, Keycloak) | 8085 | -                                                       |
 | `common`               | library: forwarding, replication, token validation, tracing, audit | -    | -                                                       |
 
 Requests flow through the cluster like this:
@@ -116,8 +115,6 @@ flight-ops/src/main/java/aisafe/
 ├── flights/             # ScheduledFlight, ScheduleFlightUseCase (the Saga)
 ├── fleet/               # client of airports-routes and aircraft-maintenance (C1, C2, C4, C5)
 └── flightops/           # saga compensations, bootstrap, security
-login/src/main/java/aisafe/
-└── security/            # User, Role, JwtService, AuthController
 common/src/main/java/aisafe/shared/
 ├── domain/              # DomainException, PaginatedResult, ...
 ├── application/         # UseCase (base interface + annotations)
@@ -161,46 +158,28 @@ The virtual IPs answer only with HTTPS. Their certificates are signed by the gro
 `deploy/setup.sh` makes and saves in `deploy/entry.crt`: trust it in the client (`curl --cacert deploy/entry.crt`, Postman:
 see [`docs/postman/README.md`](docs/postman/README.md)).
 
-**Without containers** (development; needs Java 25; users come from the old `login` service):
+**For development**, the same system in Docker Compose (about 5 GB of memory), which starts faster: `deploy/compose/up.sh`,
+`test.sh` and `down.sh` ([docs/postman/README.md](docs/postman/README.md#assignment-3-everything-on-this-computer-with-tls)).
 
-```bash
-./mvnw package -DskipTests
-java -jar login/target/login-0.0.1-SNAPSHOT.jar &
-java -jar aircraft-maintenance/target/aircraft-maintenance-0.0.1-SNAPSHOT.jar &
-java -jar airports-routes/target/airports-routes-0.0.1-SNAPSHOT.jar &
-java -jar flight-ops/target/flight-ops-0.0.1-SNAPSHOT.jar &
-```
+| Resource     | URL                                                  |
+| ------------ | ---------------------------------------------------- |
+| Swagger UI   | `https://localhost:<10441, 10442, 10443>/swagger-ui.html` |
+| OpenAPI spec | `https://localhost:<port>/v3/api-docs`               |
 
-Each service then runs as a single replica (no peers), with an in-memory database and sample data:
+### Users
 
-| Resource     | URL                                                       |
-| ------------ | --------------------------------------------------------- |
-| Swagger UI   | http://localhost:<8081, 8082, 8083, 8085>/swagger-ui.html |
-| OpenAPI spec | http://localhost:<port>/v3/api-docs                       |
-| H2 console   | http://localhost:<port>/h2-console                        |
+They are in Keycloak (realm `aisafe`): `admin`, `operator`, `atcc`, `technician` and `supervisor` (roles of Assignments 1 and 2),
+`planner`, `engineer` and `auditor` (Assignment 3). Their passwords are random, made on the first start: on a
+cluster, `deploy/secret.sh keycloak-realm users-password` (for `admin`, `admin-user-password`); in Docker Compose, in
+`deploy/compose/.run/secrets.env`.
 
-Several replicas of one service on one computer: give each a `PORT`, a `NODE_ID` and the same `PEERS` (the base URLs of all of them, whose first host label is the replica's id, e.g. `http://ar0.localtest.me:18090`, since `*.localtest.me` resolves to 127.0.0.1).
-
-### Default Credentials
-
-Only for the development mode above. On a cluster the users are in Keycloak (realm `aisafe`), with random
-passwords: `deploy/secret.sh keycloak-realm users-password` (for `admin`, `admin-user-password`).
-
-| Username   | Password      | Role                   |
-| ---------- | ------------- | ---------------------- |
-| admin      | admin123      | Admin                  |
-| operator   | operator123   | Backoffice Operator    |
-| atcc       | atcc123       | ATCC                   |
-| technician | technician123 | Maintenance Technician |
-| supervisor | supervisor123 | Maintenance Supervisor |
-
-Authenticate via `POST /api/auth/login` on the login (on a cluster, at Keycloak's token endpoint) to receive a JWT token, then pass it as `Authorization: Bearer <token>` on subsequent requests to any service.
+Ask Keycloak for a token (`POST /realms/aisafe/protocol/openid-connect/token`), then pass it as `Authorization: Bearer <token>` to any service.
 
 ## The system running
 
 Screenshots of the reference cluster (3 VMs on Proxmox), taken from a computer on its network.
 
-**The cluster**: three k3s nodes, one replica of each service and one login per node, an entry
+**The cluster**: three k3s nodes, one replica of each service per node (and, when they were taken, one login: today Keycloak), an entry
 (Envoy) on every node, and the four virtual IPs on port 443.
 
 ![Cluster](docs/screenshots/cluster.png)
@@ -305,7 +284,7 @@ Use the `-l` flag to preview which files would be converted without actually gen
 
 ## Documentation
 
-- Distributed system (SIDIS): [`docs/README.md`](docs/README.md), with one folder per service ([aircraft-maintenance](docs/aircraft-maintenance/README.md), [airports-routes](docs/airports-routes/README.md), [flight-ops](docs/flight-ops/README.md), [login](docs/login/README.md)).
+- Distributed system (SIDIS): [`docs/README.md`](docs/README.md), with one folder per service ([aircraft-maintenance](docs/aircraft-maintenance/README.md), [airports-routes](docs/airports-routes/README.md), [flight-ops](docs/flight-ops/README.md)).
 - Use cases, contracts and global artifacts of the distributed system (as in the monolith's documentation): [`docs/system-documentation/`](docs/system-documentation/README.md): every user story with its SSD and SD, the contracts C1-C5, glossary and FURPS+.
 - Team and tasks: [`docs/TeamMembersAndTasks.md`](docs/TeamMembersAndTasks.md).
 - Deployment: [`deploy/README.md`](deploy/README.md).

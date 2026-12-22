@@ -20,7 +20,7 @@ with a secret shared by every service, and the replicas minted their own HMAC se
   hierarchy maps it (in airports-routes: FLIGHT_PLANNER inherits ATCC; AUDITOR is added to every GET).
 - The services use Client Credentials for their own calls (ADR 0005). The HMAC tokens of the login
   service are accepted only by a service that is given `JWT_SECRET`, which has no default; with
-  Keycloak it is not given. The login service is no longer deployed.
+  Keycloak it is not given. The login service was removed.
 - Passwords and client secrets are `${...}` placeholders in the realm file, filled from the Secret
   `keycloak-realm`; `deploy/setup.sh` generates them, and they are only in the cluster.
 
@@ -39,4 +39,3 @@ with a secret shared by every service, and the replicas minted their own HMAC se
 - The Postman collections log in at Keycloak (`auth` in the environment).
 - Keycloak keeps its database, and so its keys, on a disk: with new keys, the tokens already issued would be
   refused, and the services could not call each other until theirs ended. The import only happens on an empty disk.
-- Still to do: remove the module `login` and the sample passwords in its `Bootstrap`.

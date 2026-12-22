@@ -17,7 +17,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 /**
  * Access rules of the Flight Operations service: the flight rules of the monolith,
  * plus the internal routes used by other services and peers. Tokens are issued by Keycloak
- * (or, while it is still on, the login service) and validated here without calling the issuer.
+ * and validated here without calling the issuer.
  *
  * <p>Roles of Assignment 3: FLIGHT_PLANNER inherits what ATCC can do here, MAINTENANCE_ENGINEER has
  * nothing to do in this service, and AUDITOR reads everything ({@code GET}) and changes nothing.</p>

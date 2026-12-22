@@ -17,7 +17,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 /**
  * Access rules of the Aircraft &amp; Maintenance service: the aircraft, aircraft model and
  * maintenance rules of the monolith, plus the internal routes used by other services and peers.
- * Tokens are issued by the login service and validated here without calling it.
+ * Tokens are issued by Keycloak and validated here without calling it.
  */
 @Configuration
 @EnableWebSecurity

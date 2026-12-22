@@ -70,13 +70,13 @@ wait_node_ready() {   # wait_node_ready NAME
 }
 
 # A single k3s node in a container (MACHINES=docker). The clients' ports of this computer lead to the
-# node ports of the services (aisafe.yaml, rabbitmq.yaml, keycloak.yaml).
+# node ports of the services (aisafe.yaml, rabbitmq.yaml, keycloak.yaml); 6443, for the demo dashboard.
 docker_node() {
   if ! docker container inspect "$K3S_CONTAINER" > /dev/null 2>&1; then
     log "k3s $K3S_VERSION in the container $K3S_CONTAINER"
     docker run -d --name "$K3S_CONTAINER" --hostname "${NODE_NAMES[0]}" --privileged --restart unless-stopped \
       --tmpfs /run --tmpfs /var/run -v "$K3S_CONTAINER:/var/lib/rancher/k3s" \
-      -p 127.0.0.1:10441-10443:30441-30443 -p 127.0.0.1:10445-10446:30445-30446 \
+      -p 127.0.0.1:6443:6443 -p 127.0.0.1:10441-10443:30441-30443 -p 127.0.0.1:10445-10446:30445-30446 \
       -p 127.0.0.1:30810-30812:30810-30812 -p 127.0.0.1:30820-30822:30820-30822 -p 127.0.0.1:30830-30832:30830-30832 \
       "rancher/k3s:${K3S_VERSION/+/-}" server --node-name "${NODE_NAMES[0]}" --disable servicelb,traefik,metrics-server > /dev/null
   else

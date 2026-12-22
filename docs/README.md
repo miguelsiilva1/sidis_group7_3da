@@ -20,7 +20,7 @@ the original monolith (use cases, glossary, FURPS+, domain model) is in
 | Deployment       | [`../deploy/README.md`](../deploy/README.md)                                                                                                                                                                                                                                                                              |
 | Tests            | [Postman](postman/README.md), unit and integration tests (`./mvnw test`, run by CI), failure test (`deploy/manifests/failure-test.sh`)                                                                                                                                                                                    |
 | Watching it run  | the demo dashboard (`deploy/dashboard/dashboard.sh`, section 9), screenshots in the [root README](../README.md#the-system-running)                                                                                                                                                                                        |
-| Per service      | [aircraft-maintenance](aircraft-maintenance/README.md), [airports-routes](airports-routes/README.md), [flight-ops](flight-ops/README.md), [login](login/README.md): logical view, components (C4 level 3), domain model, data, contracts, scenarios. Each replica also serves its API documentation at `/swagger-ui.html` |
+| Per service      | [aircraft-maintenance](aircraft-maintenance/README.md), [airports-routes](airports-routes/README.md), [flight-ops](flight-ops/README.md): logical view, components (C4 level 3), domain model, data, contracts, scenarios. Each replica also serves its API documentation at `/swagger-ui.html` |
 
 Diagrams: PlantUML sources in `puml/`, images in `svg/`, here for the whole system and in each
 service's folder for that service (`scripts/generate-svg.sh` regenerates them all).
@@ -116,7 +116,6 @@ it, its _home_, and the next one in the ring `-0 → -1 → -2 → -0`).
 | aircraft-maintenance | aircraft models, maintenance templates, parts | aircraft, maintenance records, flight copies |
 | airports-routes      | airports, certifications                      | routes (with history), flight copies         |
 | flight-ops           | -                                             | flights                                      |
-| login                | accounts                                      | -                                            |
 
 Two copies of every record: any one replica (or VM) can be lost without losing data.
 
@@ -247,7 +246,7 @@ On the running cluster: [HTTPS on a virtual IP, plain HTTP refused](screenshots/
 
 | Decision                                                                       | Why                                                                                         | Alternative left out                                                        |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| 3 services by business capability, plus a login                                | As the assignment proposes; each owns its data                                              | One service per aggregate: more calls, more failure points                  |
+| 3 services by business capability                                | As the assignment proposes; each owns its data                                              | One service per aggregate: more calls, more failure points                  |
 | Dependencies in one direction; US203 and US227 moved to airports-routes        | No cycles between services; aircraft-maintenance works alone                                | aircraft-maintenance calling airports-routes                                |
 | Each service keeps its own copies of types of others (no shared domain module) | Independent deployability                                                                   | Sharing domain classes through `common`                                     |
 | Database per replica, records on two replicas, catalogs on all                 | Partitioned data (the assignment asks forwarding to be needed) with redundancy              | Full copy everywhere (no forwarding), or a single copy (no fault tolerance) |

@@ -14,7 +14,7 @@
 | ------ | ---------------------------------- | ------------------- | ----------------------------- |
 | PATCH  | `/api/airports/{iataCode}/details` | Backoffice Operator | `UpdateAirportDetailsUseCase` |
 
-Through the virtual IP of the service, HTTPS only, with a JWT issued by the login.
+Through the virtual IP of the service, HTTPS only, with a JWT issued by Keycloak.
 
 ## Acceptance Criteria
 
@@ -33,7 +33,7 @@ In the distributed system:
 
 ## Pre-conditions
 
-- The actor is authenticated through the login (JWT) with a role allowed for the route (see Endpoints).
+- The actor is authenticated through Keycloak (JWT) with a role allowed for the route (see Endpoints).
 - The target airport exists.
 - At least one replica of the service is ready.
 

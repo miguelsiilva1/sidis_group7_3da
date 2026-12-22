@@ -14,7 +14,7 @@
 | ------ | ---------------- | ----- | ------------------------- |
 | POST   | `/api/aircrafts` | ATCC  | `RegisterAircraftUseCase` |
 
-Through the virtual IP of the service, HTTPS only, with a JWT issued by the login.
+Through the virtual IP of the service, HTTPS only, with a JWT issued by Keycloak.
 
 ## Acceptance Criteria
 
@@ -31,7 +31,7 @@ In the distributed system:
 
 ## Pre-conditions
 
-- The actor is authenticated through the login (JWT) with a role allowed for the route (see Endpoints).
+- The actor is authenticated through Keycloak (JWT) with a role allowed for the route (see Endpoints).
 - The aircraft model referenced by `modelName` exists.
 - At least one replica of the service is ready.
 

@@ -36,18 +36,16 @@ package "aircraft-maintenance" {
   interface "Peer API\n/internal/replicas/**" as amPeer
 }
 
-package "login" {
-  interface "Auth API\n/api/auth" as authApi
-  component "login-0" <<instance>> as l0
-  component "login-1" <<instance>> as l1
-  component "login-2" <<instance>> as l2
+package "Keycloak" {
+  interface "Auth API\n/realms/aisafe (OAuth2)" as authApi
+  component "keycloak-0" <<instance>> as l0
 }
 
 client ..> entry : HTTPS + JWT
 entry ..> foApi : HTTP/JSON\n(a ready instance)
 entry ..> arApi : HTTP/JSON
 entry ..> amApi : HTTP/JSON
-entry ..> authApi : HTTP/JSON
+client ..> authApi : HTTPS
 
 foApi -- fo0
 foApi -- fo1
@@ -83,14 +81,12 @@ amPeer -- am2
 am0 ..> amPeer : HTTP/JSON: forwarded requests,\ncopies, sync
 
 authApi -- l0
-authApi -- l1
-authApi -- l2
 
 note as N
   Every instance has its own database.
   Only instance -0 is drawn requiring the
   peer and internal interfaces; -1 and -2
-  require them in the same way. The logins
-  also copy the accounts among themselves.
+  require them in the same way. Every
+  connection inside uses mutual TLS.
 end note
 @enduml

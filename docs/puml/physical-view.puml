@@ -7,22 +7,22 @@ skinparam defaultFontSize 16
 skinparam nodeFontStyle bold
 
 actor "Client\n(Postman, browser)" as client
-cloud "Virtual IPs (MetalLB)\n.25 aircraft-maintenance · .26 airports-routes\n.27 flight-ops · .28 login" as vips
+cloud "Virtual IPs (MetalLB)\n.25 aircraft-maintenance · .26 airports-routes\n.27 flight-ops · .28 Keycloak" as vips
 
 node "Proxmox host" as px {
   node "VM k3s1 · 192.168.124.43" as n1 {
     component "entry (Envoy)" as e1
-    rectangle "aircraft-maintenance-0 :8081\nairports-routes-0 :8082\nflight-ops-0 :8083\nlogin-0 :8085" as p1
+    rectangle "aircraft-maintenance-0 :8081\nairports-routes-0 :8082\nflight-ops-0 :8083\nkeycloak-0 :8443 (any VM)" as p1
     database "own disk per replica\n(H2 files)" as d1
   }
   node "VM k3s2 · .44" as n2 {
     component "entry (Envoy)" as e2
-    rectangle "aircraft-maintenance-1\nairports-routes-1\nflight-ops-1\nlogin-1" as p2
+    rectangle "aircraft-maintenance-1\nairports-routes-1\nflight-ops-1" as p2
     database "own disks (H2)" as d2
   }
   node "VM k3s3 · .45" as n3 {
     component "entry (Envoy)" as e3
-    rectangle "aircraft-maintenance-2\nairports-routes-2\nflight-ops-2\nlogin-2" as p3
+    rectangle "aircraft-maintenance-2\nairports-routes-2\nflight-ops-2" as p3
     database "own disks (H2)" as d3
   }
 }
@@ -31,7 +31,7 @@ client --> vips : HTTPS :443
 vips --> e1 : announced by one VM
 vips ..> e2
 vips ..> e3
-e1 --> p1 : a ready replica (HTTP)
+e1 --> p1 : a ready replica (mutual TLS)
 e2 --> p2
 e3 --> p3
 e1 -[dashed,norank]-> p2 : or one on another VM

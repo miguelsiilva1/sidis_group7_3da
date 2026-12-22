@@ -17,7 +17,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 /**
  * Access rules of the Airports &amp; Routes service: the airport and route rules of the monolith,
  * the aircraft rules that moved here (US203, US227), plus the internal routes used by other
- * services and peers. Tokens are issued by Keycloak (or, while it is still on, the login service) and
+ * services and peers. Tokens are issued by Keycloak and
  * validated here without calling the issuer.
  *
  * <p>Roles of Assignment 3: FLIGHT_PLANNER inherits what ATCC can do here, MAINTENANCE_ENGINEER has

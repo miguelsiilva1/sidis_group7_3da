@@ -67,8 +67,8 @@
 
 ## Security
 
-- Users authenticate on the login (JWT); every service checks the token by itself, without calling the
-  login.
+- Users authenticate on Keycloak (JWT); every service checks the token by itself, without calling
+  Keycloak.
 - Role-based access control on every route of every service (the monolith's rules); 401 without a valid
   token, 403 with the wrong role.
 - Replication between replicas needs a service token (role `SERVICE`); calls between services carry the
@@ -81,7 +81,7 @@
 
 ## + (Design, implementation, interface and physical constraints)
 
-- **Design**: three services by business capability plus a login; dependencies one way only
+- **Design**: three services by business capability; dependencies one way only
   (flight-ops → airports-routes → aircraft-maintenance); shared distribution code in the `common`
   library, no shared domain classes.
 - **Implementation**: Java 25, Spring Boot 4, Maven multi-module; H2 file database per replica.

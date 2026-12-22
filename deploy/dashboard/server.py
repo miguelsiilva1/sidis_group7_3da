@@ -21,14 +21,17 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
 CFG = json.load(open(sys.argv[1]))
 PAGE = sys.argv[2]
-# The virtual IPs answer with HTTPS, with the entries' self-signed certificate (deploy/entry.crt).
+# The virtual IPs answer with HTTPS, with certificates of the group's CA (deploy/entry.crt); the ports of
+# single replicas also ask for one, that of the tests.
 ENTRY_TLS = ssl.create_default_context(cafile=CFG["entry_cert"])
-SERVICES = ("aircraft-maintenance", "airports-routes", "flight-ops", "login", "entry", "vigia")
+ENTRY_TLS.load_cert_chain(CFG["client_cert"], CFG["client_key"])
+SERVICES = ("aircraft-maintenance", "airports-routes", "flight-ops", "keycloak", "entry", "vigia")
 CLIENT = "client"
 
 
@@ -151,6 +154,8 @@ def read_nodes():
 
 
 def read_vips():
+    if CFG["machines"] == "docker":   # one node, without virtual IPs: ports of this computer
+        return {svc: CFG["nodes"][0]["name"] for svc in CFG["vips"]}
     vips = {}
     try:
         items = kube.get("/apis/metallb.io/v1beta1/namespaces/metallb-system/servicel2statuses")["items"]
@@ -433,12 +438,25 @@ def call(method, url, body=None, token=None, corr=None, timeout=15):
         return 0, str(e)
 
 
+def log_in(user="atcc"):
+    """(status, body): a token from Keycloak."""
+    form = urllib.parse.urlencode({"grant_type": "password", "client_id": "aisafe-cli", "username": user,
+                                   "password": open(CFG["users_password_file"]).read()}).encode()
+    try:
+        with urllib.request.urlopen(f"https://{CFG['vips']['keycloak']}/realms/aisafe/protocol/openid-connect/token",
+                                    form, context=ENTRY_TLS, timeout=15) as resp:
+            return resp.status, resp.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode(errors="replace")
+    except OSError as e:
+        return 0, str(e)
+
+
 def token(user="atcc"):
     if user not in session["tokens"]:
-        code, body = call("POST", f"https://{CFG['vips']['login']}/api/auth/login",
-                          {"username": user, "password": user + "123"})
+        code, body = log_in(user)
         if code == 200:
-            session["tokens"][user] = json.loads(body)["token"]
+            session["tokens"][user] = json.loads(body)["access_token"]
     return session["tokens"].get(user)
 
 
@@ -447,7 +465,7 @@ def base_url(svc, target):
     if target in (None, "", "vip"):
         return f"https://{CFG['vips'][svc]}"
     port = {"aircraft-maintenance": 30810, "airports-routes": 30820, "flight-ops": 30830}[svc] + int(target)
-    return f"http://{CFG['nodes'][0]['ip']}:{port}"
+    return f"https://{CFG['nodes'][0]['ip']}:{port}"
 
 
 def new_corr(prefix):
@@ -463,8 +481,7 @@ def do_request(op, target=None, prefix="demo"):
     t0 = now_ms()
     am = base_url("aircraft-maintenance", target)
     if op == "login":
-        code, body = call("POST", f"https://{CFG['vips']['login']}/api/auth/login",
-                       {"username": "atcc", "password": "atcc123"}, corr=corr)
+        code, body = log_in()
     elif op == "create":
         reg = f"DM-{letters(3)}"
         code, body = call("POST", f"{am}/api/aircrafts", {
@@ -540,6 +557,8 @@ def do_action(a):
         broadcast({"type": "feed", "kind": "fail", "t": now_ms(), "text": f"dashboard: {pod} killed"})
         return {"ok": True, "text": f"{pod} killed"}
     if op in ("node-off", "node-freeze"):
+        if CFG["machines"] == "docker":   # the only node is this computer
+            return {"ok": False, "text": "not on a cluster of one node"}
         node = a["node"]
         ssh_node(node, "sysctl -q kernel.panic=0; echo " + ("o" if op == "node-off" else "c") + " > /proc/sysrq-trigger")
         what = "powered off" if op == "node-off" else "frozen"

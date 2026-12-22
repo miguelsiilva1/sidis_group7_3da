@@ -9,7 +9,7 @@
     --bg: #0d1117; --panel: #12171e; --card: #151b23; --pill: #1b222b; --line: #252e39; --text: #d8dee5; --dim: #7a8590;
     --faint: #4d5864; --ok: #3ccf8e; --warn: #f2b33d; --fail: #ff6b6b; --info: #9cc3ff; --off: #3a434d; --link: #3b4654;
     --guest: #ff8fd0;
-    --svc-maint: #6b8cff; --svc-routes: #22c3c3; --svc-flights: #b9d655; --svc-login: #c59bff;
+    --svc-maint: #6b8cff; --svc-routes: #22c3c3; --svc-flights: #b9d655; --svc-keycloak: #c59bff;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 12px/1.4 system-ui, sans-serif;
@@ -42,7 +42,7 @@
   .row.click:hover { background: #1a212a; }
   .row .t { color: var(--faint); margin-right: 6px; }
   .ok { color: var(--ok); } .warn { color: var(--warn); } .fail { color: var(--fail); }
-  .info { color: var(--info); } .vipc { color: var(--svc-login); } .dim { color: var(--dim); }
+  .info { color: var(--info); } .vipc { color: var(--svc-keycloak); } .dim { color: var(--dim); }
   .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; padding: 0 12px 10px; font-size: 11px; color: var(--dim); }
   .legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }
   .legend b { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin: 0 6px 3px 0; vertical-align: middle; }
@@ -87,7 +87,7 @@
     <button data-restart="aircraft-maintenance">maintenance</button>
     <button data-restart="airports-routes">routes</button>
     <button data-restart="flight-ops">flights</button>
-    <button data-restart="login">login</button>
+    <button data-restart="keycloak">keycloak</button>
   </div>
   <div class="group">
     <select id="speed" title="Speed of the animations">
@@ -128,7 +128,7 @@
         <span><i style="background: var(--warn)"></i>starting, out of traffic</span>
         <span><b style="background: var(--svc-flights)"></b>flight-ops</span>
         <span><i style="background: var(--fail)"></i>stopping, failing; a failed try</span>
-        <span><b style="background: var(--svc-login)"></b>login</span>
+        <span><b style="background: var(--svc-keycloak)"></b>keycloak</span>
         <span><i style="background: var(--faint)"></i>✕n: not asking replica n</span>
         <span><b style="background: var(--guest)"></b>away from its machine</span>
         <span class="note">A request travels in its service's colour. The tags on a machine's network line are the
@@ -148,10 +148,10 @@
 <script>
 const NS = "http://www.w3.org/2000/svg";
 const $ = (id) => document.getElementById(id);
-const SERVICES = ["aircraft-maintenance", "airports-routes", "flight-ops", "login"];
-const SHORT = { "aircraft-maintenance": "maintenance", "airports-routes": "routes", "flight-ops": "flights", login: "login" };
+const SERVICES = ["aircraft-maintenance", "airports-routes", "flight-ops", "keycloak"];
+const SHORT = { "aircraft-maintenance": "maintenance", "airports-routes": "routes", "flight-ops": "flights", keycloak: "keycloak" };
 const SVC_COLOR = { "aircraft-maintenance": "var(--svc-maint)", "airports-routes": "var(--svc-routes)",
-                    "flight-ops": "var(--svc-flights)", login: "var(--svc-login)" };
+                    "flight-ops": "var(--svc-flights)", keycloak: "var(--svc-keycloak)" };
 const COLOR = { ok: "var(--ok)", warn: "var(--warn)", fail: "var(--fail)", info: "var(--info)" };
 
 let state = null;

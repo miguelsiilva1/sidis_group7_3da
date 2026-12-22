@@ -167,7 +167,7 @@ only when data may be missing (both holders of some routes did not answer).
 
 ## 10. Security
 
-- Every request needs a JWT issued by login; this service only validates it, without calling login.
+- Every request needs a JWT issued by Keycloak; this service only validates it, without calling Keycloak.
 - Access by role (`SecurityConfig`), the same rules as the monolith for airports and routes; US203
   and US227 require ATCC.
 - `/internal/replicas/**` (replication between replicas): role SERVICE only, the token of a replica.

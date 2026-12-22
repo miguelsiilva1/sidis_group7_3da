@@ -189,8 +189,6 @@ or got a wrong answer. Run it from a computer that reaches the virtual IPs (Linu
 
 ## Watching it live (demo dashboard)
 
-Not updated for Assignment 3 yet: it still logs in at the old login service.
-
 ```sh
 deploy/dashboard/dashboard.sh                           # then open http://localhost:8099
 ```

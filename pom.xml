@@ -23,7 +23,6 @@
 		<module>aircraft-maintenance</module>
 		<module>airports-routes</module>
 		<module>flight-ops</module>
-		<module>login</module>
 	</modules>
 
 	<properties>

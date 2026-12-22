@@ -105,7 +105,7 @@ when data may be missing (both holders of some records did not answer).
 
 ## 9. Security
 
-- Every request needs a JWT issued by login, validated here without calling login.
+- Every request needs a JWT issued by Keycloak, validated here without calling it.
 - Access by role (`SecurityConfig`), the same rules as the monolith.
 - `/internal/replicas/**` (replication between replicas): role SERVICE only.
 - `/internal/**` (C1, C3, C4): authenticated with the user's token forwarded by the calling service

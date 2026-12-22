@@ -49,7 +49,6 @@ Logical view, components (C4 level 3), domain model and scenarios of each servic
 | [aircraft-maintenance](../../aircraft-maintenance/README.md) | [domain model](../../aircraft-maintenance/svg/domain-model.svg) |
 | [airports-routes](../../airports-routes/README.md)           | [domain model](../../airports-routes/svg/domain-model.svg)      |
 | [flight-ops](../../flight-ops/README.md)                     | [domain model](../../flight-ops/svg/domain-model.svg)           |
-| [login](../../login/README.md)                               | [domain model](../../login/svg/domain-model.svg)                |
 
 Sources of the diagrams: [`docs/puml/`](../../puml/) for the whole system, `docs/<service>/puml/` for each
 service. `scripts/generate-svg.sh` regenerates every `.svg`.

@@ -108,7 +108,7 @@ Each copy carries the flight's version: C4 and C5 are idempotent, so a step can 
 
 ## 9. Security
 
-- Every request needs a JWT issued by login, validated here without calling login.
+- Every request needs a JWT issued by Keycloak, validated here without calling it.
 - Access by role (`SecurityConfig`): scheduling a flight requires ATCC; importing flights requires
   Backoffice Operator.
 - Calls to the other services carry the user's token, so each owner applies its own rules. Outside a
