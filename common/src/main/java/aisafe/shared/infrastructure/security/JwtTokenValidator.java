@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
@@ -109,7 +110,11 @@ public class JwtTokenValidator {
         return read(token).map(Principal::roles).orElseThrow(() -> new IllegalArgumentException("Invalid token"));
     }
 
-    /** Checks whether the token comes from an accepted issuer, with a valid signature, and has not expired. */
+    /**
+     * Checks whether the token comes from an accepted issuer, with a valid signature, and has not expired.
+     *
+     * @throws TokenNotVerifiableException when the keys of Keycloak could not be fetched
+     */
     public boolean isTokenValid(String token) {
         return read(token).isPresent();
     }
@@ -121,8 +126,10 @@ public class JwtTokenValidator {
         if (keycloak != null) {
             try {
                 return Optional.of(fromKeycloak(keycloak.decode(token)));
-            } catch (org.springframework.security.oauth2.jwt.JwtException e) {
+            } catch (BadJwtException e) {
                 // Not a Keycloak token (or an invalid one): an HMAC token may still be accepted below
+            } catch (org.springframework.security.oauth2.jwt.JwtException e) {
+                throw new TokenNotVerifiableException(e);
             }
         }
         if (legacyEnabled) {

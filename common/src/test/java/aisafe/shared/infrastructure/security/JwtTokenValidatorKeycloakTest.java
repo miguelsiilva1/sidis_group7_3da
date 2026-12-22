@@ -113,6 +113,17 @@ class JwtTokenValidatorKeycloakTest {
     }
 
     @Test
+    void ensureKeycloakDownIsNotTakenAsAnInvalidToken() throws Exception {
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri("http://localhost:1/certs").build();
+        JwtTokenValidator noKeys = new JwtTokenValidator(SECRET, decoder, true);
+        String token = keycloakToken(KEYS, ISSUER, AUDIENCE, 60_000, "planner", List.of("FLIGHT_PLANNER"));
+
+        assertThrows(TokenNotVerifiableException.class, () -> noKeys.isTokenValid(token));
+        assertFalse(noKeys.isTokenValid("not-a-token"));
+        assertTrue(noKeys.isTokenValid(hmacToken()));
+    }
+
+    @Test
     void ensureHmacTokensAreAcceptedOnlyWhileLegacyIsEnabled() {
         assertTrue(validator(true).isTokenValid(hmacToken()));
         assertFalse(validator(false).isTokenValid(hmacToken()));
