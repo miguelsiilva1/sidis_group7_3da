@@ -9,7 +9,6 @@
 #   replica-crash   an aircraft-maintenance replica is killed
 #   routes-crash    an airports-routes replica is killed
 #   flight-ops-crash a flight-ops replica is killed
-#   login-crash     a login is killed
 #   rabbitmq-crash  a RabbitMQ broker is killed (Assignment 2: events and the Saga's commands)
 #   deploy          every service restarts, one replica at a time (as deploy/setup.sh does)
 #   node-off        a node loses power
@@ -29,7 +28,9 @@ TARGET_NODE=${TARGET_NODE:-${NODE_IPS[${#NODE_IPS[@]}-1]}}   # the node hit by n
 INTERVAL=${INTERVAL:-0.2}                     # pause between requests, in each worker
 SETTLE=${SETTLE:-15}                          # seconds of traffic once the system is back to normal
 MAX_RECOVERY=${MAX_RECOVERY:-600}             # seconds to wait for the system to be normal again
-ALL_SCENARIOS=(replica-crash routes-crash flight-ops-crash login-crash rabbitmq-crash deploy node-off node-freeze)
+ALL_SCENARIOS=(replica-crash routes-crash flight-ops-crash rabbitmq-crash deploy node-off node-freeze)
+# On a single node (deploy/config.laptop.sh) there is nothing to take over from a broker or a node
+[ "${#NODE_IPS[@]}" -gt 1 ] || ALL_SCENARIOS=(replica-crash routes-crash flight-ops-crash deploy)
 
 # Milliseconds since 1970. The date of macOS has no milliseconds: perl, which macOS has, gives them.
 if [[ $(date +%s%3N) =~ ^[0-9]+$ ]]; then
@@ -244,19 +245,6 @@ flight_worker() {
   done
 }
 
-# Valid credentials must always be accepted, by whichever login answers.
-login_worker() {   # login_worker CHECK USER PASSWORD
-  while :; do
-    call POST "$LOGIN_URL/api/auth/login" "${json[@]}" -d "{\"username\":\"$2\",\"password\":\"$3\"}"
-    case $STATUS in
-      200) record "$1" 200 ok ;;
-      401) record "$1" 401 wrong "valid credentials refused" ;;
-      *) record "$1" "$STATUS" fail ;;
-    esac
-    sleep "$INTERVAL"
-  done
-}
-
 WORKERS=()
 start_workers() {
   local name
@@ -264,10 +252,6 @@ start_workers() {
     BODY=$RUN/.body-$name HEADERS=$RUN/.headers-$name "${name}_worker" &
     WORKERS+=($!)
   done
-  BODY=$RUN/.body-login HEADERS=$RUN/.headers-login login_worker login atcc atcc123 &
-  WORKERS+=($!)
-  BODY=$RUN/.body-login-new HEADERS=$RUN/.headers-login-new login_worker login-new "$NEW_USER" "$NEW_PASSWORD" &
-  WORKERS+=($!)
 }
 
 stop_workers() {
@@ -292,14 +276,12 @@ cause() {
     replica-crash) kube -n aisafe delete pod aircraft-maintenance-1 --grace-period=0 --force 2> /dev/null ;;
     routes-crash) kube -n aisafe delete pod airports-routes-1 --grace-period=0 --force 2> /dev/null ;;
     flight-ops-crash) kube -n aisafe delete pod flight-ops-1 --grace-period=0 --force 2> /dev/null ;;
-    login-crash) kube -n aisafe delete "$(kube -n aisafe get pods -l app=login -o name | head -1)" --grace-period=0 --force 2> /dev/null ;;
     rabbitmq-crash) kube -n aisafe delete pod rabbitmq-1 --grace-period=0 --force 2> /dev/null ;;
     deploy)
-      kube -n aisafe rollout restart statefulset/aircraft-maintenance statefulset/airports-routes statefulset/flight-ops statefulset/login
+      kube -n aisafe rollout restart statefulset/aircraft-maintenance statefulset/airports-routes statefulset/flight-ops
       kube -n aisafe rollout status statefulset/aircraft-maintenance --timeout=600s
       kube -n aisafe rollout status statefulset/airports-routes --timeout=600s
-      kube -n aisafe rollout status statefulset/flight-ops --timeout=600s
-      kube -n aisafe rollout status statefulset/login --timeout=600s ;;
+      kube -n aisafe rollout status statefulset/flight-ops --timeout=600s ;;
     node-off) node_kernel o ;;
     node-freeze) node_kernel c ;;
     *) echo "Unknown scenario: $1 (known: ${ALL_SCENARIOS[*]})" >&2; return 1 ;;
@@ -343,27 +325,24 @@ mkdir -p "$RUN"
 
 log "Waiting until the system is normal"
 wait_normal "$MAX_RECOVERY"
-save_entry_cert   # the virtual IPs answer with HTTPS, with a self-signed certificate
+save_entry_cert   # the virtual IPs answer with HTTPS, with certificates of the group's CA
 
-token_of() {   # token_of USER PASSWORD
+# Keycloak is a single instance: the token (15 minutes) is asked for before each failure
+password=$(kube -n aisafe get secret keycloak-realm -o 'jsonpath={.data.users-password}' < /dev/null | base64 -d)
+log_in() {
   local token
-  token=$(curl -sf --cacert "$ENTRY_CERT" --max-time 5 "${json[@]}" -d "{\"username\":\"$1\",\"password\":\"$2\"}" "$LOGIN_URL/api/auth/login" \
-    | sed -n 's/.*"token":"\([^"]*\)".*/\1/p') || true
-  [ -n "$token" ] || { echo "Could not log in as $1 at $LOGIN_URL." >&2; return 1; }
-  echo "$token"
+  token=$(curl -sf --cacert "$ENTRY_CERT" --max-time 10 -d grant_type=password -d client_id=aisafe-cli -d username=atcc \
+    -d @- "$LOGIN_URL/realms/aisafe/protocol/openid-connect/token" <<< "password=$password" \
+    | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p') || true
+  [ -n "$token" ] || { echo "Could not log in at $LOGIN_URL." >&2; exit 1; }
+  AUTH="Authorization: Bearer $token"
 }
-AUTH="Authorization: Bearer $(token_of atcc atcc123)"
-# A user created now (only an administrator creates accounts): logging in with it checks that
-# every login knows the accounts created later.
-NEW_USER=failure-test-$(date +%s) NEW_PASSWORD=failure-test
-curl -sf --cacert "$ENTRY_CERT" --max-time 5 -o /dev/null "${json[@]}" -H "Authorization: Bearer $(token_of admin admin123)" \
-  -d "{\"username\":\"$NEW_USER\",\"password\":\"$NEW_PASSWORD\",\"role\":\"ATCC\"}" \
-  "$LOGIN_URL/api/auth/register" || { echo "Could not register $NEW_USER at $LOGIN_URL." >&2; exit 1; }
 
 summary=() failed=0
 for scenario in "${scenarios[@]}"; do
   log "Scenario $scenario: waiting until the system is normal"
   wait_normal "$MAX_RECOVERY"
+  log_in
   LOG=$RUN/$scenario.log
   : > "$LOG"
   start_workers

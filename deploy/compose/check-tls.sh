@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Checks, against the local environment, that the services and RabbitMQ refuse connections without a
-# certificate of the group's CA, and accept those with one. The services are not reachable from this
-# computer without the entry, so curl runs in its container.
+# Checks that the services and RabbitMQ refuse connections without a certificate
+# of the group's CA, or without TLS, and accept those with one. They are not reachable from this computer
+# without the entry, so curl runs inside: in the entry's container (deploy/compose), or where the
+# arguments say (deploy/test.sh: a pod of the cluster).
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-inside() { docker compose --env-file "$HERE/.run/secrets.env" -f "$HERE/compose.yaml" exec -T entry "$@"; }
+[ $# -gt 0 ] || set -- docker compose --env-file "$HERE/.run/secrets.env" -f "$HERE/compose.yaml" exec -T entry
+INSIDE=("$@")
+inside() { "${INSIDE[@]}" "$@"; }
 failures=0
 check() {   # check DESCRIPTION EXPECTED ACTUAL
   if [ "$2" = "$3" ]; then echo "  ok    $1"; else echo "  FAIL  $1 (expected $2, got $3)"; failures=$((failures + 1)); fi
@@ -27,16 +30,15 @@ for target in aircraft-maintenance:8081 airports-routes:8082 flight-ops:8083; do
   check "$service with a certificate of our CA, no token" 403 "$(status "${mine[@]}" "$url")"
 done
 
-# From this computer: "yes" when RabbitMQ answers AMQP (its Connection.Start names the product)
+# "yes" when RabbitMQ answers AMQP: to anything else than AMQP, it says its version ("AMQP 0091") and closes
 amqp() {
-  { printf 'AMQP\000\000\011\001'; sleep 2; } | openssl s_client -quiet -connect localhost:5671 \
-    -CAfile "$HERE/.run/tls/entry/ca.crt" "$@" 2> /dev/null | grep -aq RabbitMQ && echo yes || echo no
+  inside curl -s --http0.9 --max-time 5 --cacert /tls/ca.crt "$@" https://rabbitmq-client.aisafe.svc.cluster.local:5671 2> /dev/null \
+    | grep -aq AMQP && echo yes || echo no
 }
-ours=(-cert "$HERE/.run/tls/entry/tls.crt" -key "$HERE/.run/tls/entry/tls.key")
 check "RabbitMQ answers without a certificate" no "$(amqp)"
-check "RabbitMQ answers with a certificate of another CA" no "$(amqp -cert "$other/crt" -key "$other/key")"
-check "RabbitMQ answers with a certificate of our CA" yes "$(amqp "${ours[@]}")"
-inside nc -z -w 2 rabbitmq-client.aisafe.svc.cluster.local 5672 && open=open || open=closed
+check "RabbitMQ answers with a certificate of another CA" no "$(amqp --cert /tmp/other.pem)"
+check "RabbitMQ answers with a certificate of our CA" yes "$(amqp "${mine[@]}")"
+inside nc -z -w 2 rabbitmq-client.aisafe.svc.cluster.local 5672 2> /dev/null && open=open || open=closed
 check "RabbitMQ without TLS (port 5672)" closed "$open"
 
 [ "$failures" -eq 0 ]
