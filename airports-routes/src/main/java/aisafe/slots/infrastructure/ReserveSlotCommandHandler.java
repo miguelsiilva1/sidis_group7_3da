@@ -31,6 +31,11 @@ public class ReserveSlotCommandHandler implements CommandHandler {
     }
 
     @Override
+    public String onlyFrom() {
+        return "flight-ops";
+    }
+
+    @Override
     public SlotResult handle(JsonNode payload) {
         return reserveDepartureSlot.execute(payloads.read(payload, ReserveSlotRequest.class));
     }

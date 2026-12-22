@@ -31,19 +31,22 @@ public class CommandBus {
     private final ObjectMapper objectMapper;
     private final String service;
     private final long timeoutMs;
+    /** This service's user on RabbitMQ, which refuses a message that says it is from another one. */
+    private final String user;
 
     @Autowired
     public CommandBus(ConnectionFactory connectionFactory, ObjectMapper objectMapper,
                       @Value("${spring.application.name}") String service,
                       @Value("${aisafe.commands.timeout-ms:5000}") long timeoutMs) {
-        this(replyTemplate(connectionFactory, timeoutMs), objectMapper, service, timeoutMs);
+        this(replyTemplate(connectionFactory, timeoutMs), objectMapper, service, timeoutMs, connectionFactory.getUsername());
     }
 
-    CommandBus(RabbitTemplate rabbit, ObjectMapper objectMapper, String service, long timeoutMs) {
+    CommandBus(RabbitTemplate rabbit, ObjectMapper objectMapper, String service, long timeoutMs, String user) {
         this.rabbit = rabbit;
         this.objectMapper = objectMapper;
         this.service = service;
         this.timeoutMs = timeoutMs;
+        this.user = user;
     }
 
     /** A template of its own: the answer is awaited for as long as the command lives in the queue. */
@@ -65,6 +68,7 @@ public class CommandBus {
         properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
         properties.setHeader(Messaging.COMMAND_TYPE_HEADER, type);
         properties.setHeader(Messaging.SENDER_HEADER, service);
+        properties.setUserId(user);
         String correlationId = MDC.get("correlationId");
         if (correlationId != null) {
             properties.setHeader(Messaging.CORRELATION_HEADER, correlationId);

@@ -14,6 +14,11 @@ public interface CommandHandler {
     /** The command type it handles ({@code flightcopy.record}, {@code snapshot}...). */
     String type();
 
+    /** The only service that may send it, or null when any may. Others get 403. */
+    default String onlyFrom() {
+        return null;
+    }
+
     /** Runs the command; the result is the body of the answer (null for none). */
     Object handle(JsonNode payload);
 }

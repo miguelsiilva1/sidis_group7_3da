@@ -32,6 +32,11 @@ public class ReleaseSlotCommandHandler implements CommandHandler {
     }
 
     @Override
+    public String onlyFrom() {
+        return "flight-ops";
+    }
+
+    @Override
     public SlotResult handle(JsonNode payload) {
         ReleaseSlotRequest request = payloads.read(payload, ReleaseSlotRequest.class);
         return releaseDepartureSlot.execute(request.flightOperationId());
