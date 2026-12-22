@@ -24,8 +24,11 @@ wrote to it would be lost in a rollback.
   their peers would change at each deployment.
 
 ## Consequences
-- Measured on one node, with a switch, a rollback, a second switch and the end, under continuous traffic: 6966 requests,
-  0 failed. Afterwards the 451 completed Sagas all had their flight in Blue, with two copies each.
+- Measured on one node, with a switch, a rollback, a second switch and the end, under continuous traffic: 8395 requests,
+  0 failed. Afterwards the 1326 completed Sagas all had their flight in Blue, with two copies each.
+- The three replicas of Green start at once, so the first one fills its lists before the others have their part of the
+  flights (seen: 148 of 229). `start` therefore waits for one more round of the reconciliation, every 10 s in Green.
+- The queues of Green are deleted with it: they are durable, and would keep every event from then on.
 - What is written in the last 3 s before a switch may be missing for a moment when a flight is read by its id. Lists are
   not affected: they come from the read model, which RabbitMQ feeds in both colours.
 - During a deployment there are three more replicas (about 1.2 GB), and both versions run at once: a change to the

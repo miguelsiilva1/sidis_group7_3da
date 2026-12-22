@@ -21,6 +21,8 @@ need_green() { green_exists || { echo "There is no Green: deploy/blue-green.sh s
 
 # Two rounds of MirrorSync (3 s each) and the requests still being answered by the colour that is left
 SETTLE_SECONDS=10
+# How often Green compares its lists with what its replicas hold (60 s in Blue)
+RECONCILE_SECONDS=10
 
 send_clients_to() {   # send_clients_to COLOUR
   local ready
@@ -35,7 +37,7 @@ start() {
   log "Green: a second set of replicas, with ${1:-the image of Blue}"
   # Blue's own definition, with other names, the other colour and the two rings swapped. The numbers start
   # at 3 because each replica numbers its flights from its own number.
-  k get statefulset flight-ops -o json | IMAGE=${1:-} python3 -c '
+  k get statefulset flight-ops -o json | IMAGE=${1:-} RECONCILE_MS=$((RECONCILE_SECONDS * 1000)) python3 -c '
 import json, os, sys
 s = json.load(sys.stdin)
 spec, pod = s["spec"], s["spec"]["template"]
@@ -43,6 +45,7 @@ app = pod["spec"]["containers"][0]
 env = {e["name"]: e for e in app["env"]}
 env["PEERS"]["value"], env["MIRROR_PEERS"]["value"] = env["MIRROR_PEERS"]["value"], env["PEERS"]["value"]
 app["image"] = os.environ["IMAGE"] or app["image"]
+app["env"].append({"name": "READ_MODEL_RECONCILE_MS", "value": os.environ["RECONCILE_MS"]})
 spec["selector"]["matchLabels"]["color"] = pod["metadata"]["labels"]["color"] = "green"
 spec["ordinals"] = {"start": 3}
 claims = [{"metadata": {"name": c["metadata"]["name"]}, "spec": c["spec"]} for c in spec["volumeClaimTemplates"]]
@@ -51,14 +54,23 @@ json.dump({"apiVersion": "apps/v1", "kind": "StatefulSet",
            "metadata": {"name": "flight-ops-green", "namespace": "aisafe"}, "spec": spec}, sys.stdout)' \
     | kube apply -f - > /dev/null
   k rollout status statefulset/flight-ops-green --timeout=600s
+  # The three start at once: the first to be ready filled its lists before the others had their part of the
+  # flights. The next round of the reconciliation completes them.
+  sleep $((RECONCILE_SECONDS + 5))
+  echo "Green is ready"
 }
 
 remove_green() {
+  local queue
   [ "$(live)" = blue ] || { echo "The clients are on Green: rollback or finish first." >&2; return 1; }
   sleep "$SETTLE_SECONDS"   # Blue takes the last changes of Green
   k delete statefulset flight-ops-green --wait > /dev/null
   k wait --for=delete pod -l app=flight-ops,color=green --timeout=120s > /dev/null
   k delete pvc data-flight-ops-green-3 data-flight-ops-green-4 data-flight-ops-green-5 > /dev/null
+  # Its queues too, or they would keep every event from now on
+  for queue in 3 4 5; do
+    k exec rabbitmq-0 -c rabbitmq -- rabbitmqctl -q delete_queue "flight-ops.read-model.flight-ops-green-$queue" > /dev/null
+  done
   echo "Green removed"
 }
 

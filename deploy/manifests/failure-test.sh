@@ -209,9 +209,10 @@ route_write_worker() {
 }
 
 
-# Schedules a flight with random schedule, reads it back.
+# Schedules a flight with random schedule, reads it back. The list must also still have the first flight
+# that this worker scheduled for that aircraft: old flights, not only those just written.
 flight_worker() {
-  local ac year month day hour min dep arr id
+  local ac year month day hour min dep arr id first first_CSTKA="" first_CSTKC=""
   # Sample aircraft that can take flights (CS-TKB is under maintenance: its flights get 409)
   local aircrafts=(CS-TKA CS-TKC)
   while :; do
@@ -236,7 +237,13 @@ flight_worker() {
     case $STATUS in
       200)
         if { [ -n "$id" ] && grep -q "\"id\":$id" "$BODY"; } || grep -q "\"departureDateTime\":\"$dep\"" "$BODY"; then
-          record flight-read 200 ok
+          first=first_${ac//-/}
+          [ -n "${!first}" ] || printf -v "$first" %s "$id"
+          if grep -q "\"id\":${!first}[,}]" "$BODY"; then
+            record flight-read 200 ok
+          else
+            record flight-read 200 wrong "older flight not found: ${!first}"
+          fi
         else
           record flight-read 200 wrong "flight scheduled just before not found"
         fi ;;
