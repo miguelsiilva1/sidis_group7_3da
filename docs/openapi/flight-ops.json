@@ -1,0 +1,676 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "AISafe Flight Operations API",
+    "description" : "Scheduled flight operations and utilization reports of AISafe.",
+    "version" : "v2"
+  },
+  "servers" : [ {
+    "url" : "https://flight-ops",
+    "description" : "Entry of the cluster"
+  } ],
+  "security" : [ {
+    "bearer-jwt" : [ ]
+  } ],
+  "tags" : [ {
+    "name" : "Flight Reports",
+    "description" : "Endpoints for generating flight reports"
+  }, {
+    "name" : "Internal",
+    "description" : "Routes used by other services, not by clients"
+  }, {
+    "name" : "Flights",
+    "description" : "Scheduled Flight Management - WP#3B"
+  } ],
+  "paths" : {
+    "/internal/replicas/{type}" : {
+      "get" : {
+        "tags" : [ "Internal" ],
+        "summary" : "Export what this replica holds",
+        "description" : "Live entities and tombstones, with the stamp of their last change. With 'for' (a peer recovering or syncing): catalogs, and the records that peer should hold (it is their home or the home's successor). Without it (a peer building a report): everything held here.",
+        "operationId" : "export",
+        "parameters" : [ {
+          "name" : "type",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "for",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ReplicaEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put" : {
+        "tags" : [ "Internal" ],
+        "summary" : "Apply a change sent by a peer",
+        "description" : "Saves or deletes (tombstone) the entity, unless this replica already knows a later change of it. Idempotent.",
+        "operationId" : "apply",
+        "parameters" : [ {
+          "name" : "type",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "key",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReplicaEnvelope"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        }
+      }
+    },
+    "/api/flights" : {
+      "get" : {
+        "tags" : [ "Flights" ],
+        "summary" : "View scheduled flights by aircraft",
+        "description" : "Lists scheduled flights for a specific aircraft. (US213)",
+        "operationId" : "getScheduledFlightsByAircraft",
+        "parameters" : [ {
+          "name" : "aircraftId",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Scheduled flights retrieved successfully",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelEntityModelFlightResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Missing or invalid aircraft identifier",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelEntityModelFlightResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Aircraft not found",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelEntityModelFlightResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "Flights" ],
+        "summary" : "Assign aircraft to route",
+        "description" : "Creates a scheduled flight for an aircraft and route. (US212)",
+        "operationId" : "scheduleFlight",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ScheduleFlightRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Scheduled flight created successfully",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EntityModelFlightResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid schedule or business rule violation",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EntityModelFlightResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Aircraft or route not found",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EntityModelFlightResponse"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Aircraft unavailable in the requested timeframe",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EntityModelFlightResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/flights/import" : {
+      "post" : {
+        "tags" : [ "Flights" ],
+        "summary" : "Import flights",
+        "description" : "Bulk import scheduled flights from a CSV file.",
+        "operationId" : "importFlights",
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "type" : "object",
+                "properties" : {
+                  "file" : {
+                    "type" : "string",
+                    "format" : "binary"
+                  }
+                },
+                "required" : [ "file" ]
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "description" : "All flights imported successfully",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : { }
+                }
+              }
+            }
+          },
+          "207" : {
+            "description" : "Partial success or all failed",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : { }
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid request",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : { }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/flights/reports/utilization" : {
+      "get" : {
+        "tags" : [ "Flight Reports" ],
+        "summary" : "Generate flight utilization report",
+        "description" : "Aggregates completed flight data to provide insights into route popularity. (US229)",
+        "operationId" : "getFlightUtilization",
+        "parameters" : [ {
+          "name" : "startDate",
+          "in" : "query",
+          "description" : "Start date (inclusive)",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "endDate",
+          "in" : "query",
+          "description" : "End date (inclusive)",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "pageable",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        }, {
+          "name" : "assembler",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/PagedResourcesAssemblerFlightUtilizationResponse"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Report generated successfully",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelEntityModelFlightUtilizationResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Invalid date range",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelEntityModelFlightUtilizationResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelEntityModelFlightUtilizationResponse"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Access denied",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelEntityModelFlightUtilizationResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "JsonNode" : {
+        "type" : "object",
+        "properties" : {
+          "empty" : {
+            "type" : "boolean"
+          },
+          "array" : {
+            "type" : "boolean"
+          },
+          "null" : {
+            "type" : "boolean"
+          },
+          "object" : {
+            "type" : "boolean"
+          },
+          "float" : {
+            "type" : "boolean"
+          },
+          "container" : {
+            "type" : "boolean"
+          },
+          "nodeType" : {
+            "type" : "string",
+            "enum" : [ "ARRAY", "BINARY", "BOOLEAN", "MISSING", "NULL", "NUMBER", "OBJECT", "POJO", "STRING" ]
+          },
+          "string" : {
+            "type" : "boolean"
+          },
+          "integralNumber" : {
+            "type" : "boolean"
+          },
+          "missingNode" : {
+            "type" : "boolean"
+          },
+          "valueNode" : {
+            "type" : "boolean"
+          },
+          "pojo" : {
+            "type" : "boolean"
+          },
+          "number" : {
+            "type" : "boolean"
+          },
+          "floatingPointNumber" : {
+            "type" : "boolean"
+          },
+          "short" : {
+            "type" : "boolean"
+          },
+          "int" : {
+            "type" : "boolean"
+          },
+          "long" : {
+            "type" : "boolean"
+          },
+          "double" : {
+            "type" : "boolean"
+          },
+          "bigDecimal" : {
+            "type" : "boolean"
+          },
+          "bigInteger" : {
+            "type" : "boolean"
+          },
+          "textual" : {
+            "type" : "boolean",
+            "deprecated" : true
+          },
+          "boolean" : {
+            "type" : "boolean"
+          },
+          "binary" : {
+            "type" : "boolean"
+          },
+          "embeddedValue" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ReplicaEnvelope" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "home" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "payload" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "stamp" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "stampNode" : {
+            "type" : "string"
+          },
+          "deleted" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ScheduleFlightRequest" : {
+        "type" : "object",
+        "properties" : {
+          "aircraftId" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "originIataCode" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "destinationIataCode" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "departureDateTime" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "arrivalDateTime" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "aircraftId", "arrivalDateTime", "departureDateTime", "destinationIataCode", "originIataCode" ]
+      },
+      "EntityModelFlightResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "aircraftId" : {
+            "type" : "string"
+          },
+          "originIataCode" : {
+            "type" : "string"
+          },
+          "destinationIataCode" : {
+            "type" : "string"
+          },
+          "departureDateTime" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "arrivalDateTime" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "SCHEDULED", "DELAYED", "IN_FLIGHT", "COMPLETED", "CANCELED" ]
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "CollectionModelEntityModelFlightResponse" : {
+        "type" : "object",
+        "properties" : {
+          "_embedded" : {
+            "type" : "object",
+            "properties" : {
+              "flightResponseList" : {
+                "type" : "array",
+                "items" : {
+                  "$ref" : "#/components/schemas/EntityModelFlightResponse"
+                }
+              }
+            }
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "Pageable" : {
+        "type" : "object",
+        "properties" : {
+          "page" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 1
+          },
+          "sort" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "PagedResourcesAssemblerFlightUtilizationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "forceFirstAndLastRels" : {
+            "type" : "boolean",
+            "writeOnly" : true
+          }
+        }
+      },
+      "EntityModelFlightUtilizationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "routeId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "origin" : {
+            "type" : "string"
+          },
+          "destination" : {
+            "type" : "string"
+          },
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "PageMetadata" : {
+        "type" : "object",
+        "properties" : {
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "PagedModelEntityModelFlightUtilizationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "_embedded" : {
+            "type" : "object",
+            "properties" : {
+              "flightUtilizationResponseList" : {
+                "type" : "array",
+                "items" : {
+                  "$ref" : "#/components/schemas/EntityModelFlightUtilizationResponse"
+                }
+              }
+            }
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        }
+      },
+      "Link" : {
+        "type" : "object",
+        "properties" : {
+          "href" : {
+            "type" : "string"
+          },
+          "hreflang" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "deprecation" : {
+            "type" : "string"
+          },
+          "profile" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "templated" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "Links" : {
+        "type" : "object",
+        "additionalProperties" : {
+          "$ref" : "#/components/schemas/Link"
+        }
+      }
+    },
+    "securitySchemes" : {
+      "bearer-jwt" : {
+        "type" : "http",
+        "description" : "Access token from Keycloak (realm aisafe, audience aisafe)",
+        "scheme" : "bearer",
+        "bearerFormat" : "JWT"
+      }
+    }
+  }
+}

@@ -9,12 +9,14 @@ import aisafe.fleet.domain.FlightCopy;
 import aisafe.fleet.domain.RouteConflictException;
 import aisafe.fleet.domain.RouteInfo;
 import aisafe.fleet.domain.RouteNotFoundException;
+import aisafe.fleet.infrastructure.resilience.AirportsRoutesResilience;
 import aisafe.shared.infrastructure.messaging.CommandBus;
 import aisafe.shared.infrastructure.messaging.CommandReply;
 import aisafe.shared.infrastructure.messaging.CommandUnavailableException;
 import aisafe.shared.infrastructure.readmodel.ReadModelStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -49,11 +51,19 @@ public class MessagingFleet implements Fleet {
     private final ReadModelStore store;
     private final CommandBus commands;
     private final ObjectMapper objectMapper;
+    private final AirportsRoutesResilience resilience;
 
-    public MessagingFleet(ReadModelStore store, CommandBus commands, ObjectMapper objectMapper) {
+    @Autowired
+    public MessagingFleet(ReadModelStore store, CommandBus commands, ObjectMapper objectMapper,
+                          AirportsRoutesResilience resilience) {
         this.store = store;
         this.commands = commands;
         this.objectMapper = objectMapper;
+        this.resilience = resilience;
+    }
+
+    public MessagingFleet(ReadModelStore store, CommandBus commands, ObjectMapper objectMapper) {
+        this(store, commands, objectMapper, null);
     }
 
     @Override
@@ -97,9 +107,20 @@ public class MessagingFleet implements Fleet {
                             route.hasNonNull("minimumCapacity") ? route.get("minimumCapacity").asInt() : null,
                             number(route, "minimumRange"), number(route, "distanceKm"));
                 });
-        return local.isPresent() ? local
-                : ask(FleetProjections.AIRPORTS_ROUTES, FleetProjections.ROUTE + ".get", Map.of("origin", o, "destination", d))
-                        .map(body -> objectMapper.treeToValue(body, RouteInfo.class));
+        if (local.isPresent()) {
+            if (resilience != null) {
+                resilience.cacheRoute(o, d, local.get());
+            }
+            return local;
+        }
+        Optional<RouteInfo> remote = (resilience != null
+                ? resilience.execute(() -> ask(FleetProjections.AIRPORTS_ROUTES, FleetProjections.ROUTE + ".get", Map.of("origin", o, "destination", d)))
+                : ask(FleetProjections.AIRPORTS_ROUTES, FleetProjections.ROUTE + ".get", Map.of("origin", o, "destination", d)))
+                .map(body -> objectMapper.treeToValue(body, RouteInfo.class));
+        if (remote.isPresent() && resilience != null) {
+            resilience.cacheRoute(o, d, remote.get());
+        }
+        return remote;
     }
 
     /**
@@ -127,7 +148,9 @@ public class MessagingFleet implements Fleet {
 
     @Override
     public void sendFlightToRoutes(FlightCopy copy) {
-        CommandReply reply = send(FleetProjections.AIRPORTS_ROUTES, copy);
+        CommandReply reply = resilience != null
+                ? resilience.execute(() -> send(FleetProjections.AIRPORTS_ROUTES, copy))
+                : send(FleetProjections.AIRPORTS_ROUTES, copy);
         switch (reply.status()) {
             case 200 -> { }
             case 404 -> throw new RouteNotFoundException(copy.originIataCode(), copy.destinationIataCode());

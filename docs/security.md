@@ -148,9 +148,9 @@ listed needs a valid token, except health and the API documentation (`/v3/api-do
 | `/internal/replicas/**` |  |  |  |  |  |  |  |  | ✓ |
 | `/internal/**` |  |  |  |  |  |  |  |  | ✓ |
 | `POST /api/flights/import` | ✓ |  |  |  |  | ✓ |  |  |  |
-| `POST /api/flights` | ✓ |  |  |  | ✓ |  |  |  |  |
-| `GET /api/flights` | ✓ |  |  |  | ✓ |  |  |  |  |
-| `GET /api/flights/reports/utilization` | ✓ |  |  |  |  | ✓ |  |  |  |
+| `POST /api/flights` | ✓ | ✓ |  |  | ✓ |  |  |  |  |
+| `GET /api/flights` | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  |
+| `GET /api/flights/reports/utilization` | ✓ |  |  | ✓ |  | ✓ |  |  |  |
 
-aircraft-maintenance and flight-ops do not map FLIGHT_PLANNER, MAINTENANCE_ENGINEER and AUDITOR yet:
+aircraft-maintenance does not map FLIGHT_PLANNER, MAINTENANCE_ENGINEER and AUDITOR yet:
 their columns are empty there.
