@@ -1,0 +1,311 @@
+{
+  "consumer": {
+    "name": "flight-ops"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "testname": "aisafe.contracts.SlotRepliesPactTest.compensatesWhenTheAirportIsNotCertified(AsynchronousMessage)"
+      },
+      "contents": {
+        "content": {
+          "body": {
+            "detail": "why",
+            "flightOperationId": "pact-1",
+            "outcome": "REJECTED",
+            "reason": "AIRPORT_NOT_CERTIFIED"
+          },
+          "status": 200
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "the reply to slot.reserve: airport not certified",
+      "key": "a2c480e4",
+      "matchingRules": {
+        "body": {
+          "$.body.detail": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.body.flightOperationId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.status": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "integer"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "OPO is not certified for the model"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "testname": "aisafe.contracts.SlotRepliesPactTest.goesOnWhenTheSlotIsReserved(AsynchronousMessage)"
+      },
+      "contents": {
+        "content": {
+          "body": {
+            "airport": "OPO",
+            "flightOperationId": "pact-1",
+            "hour": "2031-01-01T10:00:00Z",
+            "outcome": "RESERVED",
+            "slotNumber": 1
+          },
+          "status": 200
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "the reply to slot.reserve: reserved",
+      "key": "b477d04a",
+      "matchingRules": {
+        "body": {
+          "$.body.flightOperationId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.body.hour": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z"
+              }
+            ]
+          },
+          "$.body.slotNumber": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "integer"
+              }
+            ]
+          },
+          "$.status": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "integer"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a free slot at OPO"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "testname": "aisafe.contracts.SlotRepliesPactTest.takesTheReleaseAsDone(AsynchronousMessage)"
+      },
+      "contents": {
+        "content": {
+          "body": {
+            "flightOperationId": "pact-1",
+            "outcome": "RELEASED"
+          },
+          "status": 200
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "the reply to slot.release",
+      "key": "2f9ee5e7",
+      "matchingRules": {
+        "body": {
+          "$.body.flightOperationId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.status": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "integer"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a slot held by the flight"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "testname": "aisafe.contracts.SlotRepliesPactTest.compensatesWhenThereIsNoSlot(AsynchronousMessage)"
+      },
+      "contents": {
+        "content": {
+          "body": {
+            "detail": "why",
+            "flightOperationId": "pact-1",
+            "outcome": "REJECTED",
+            "reason": "NO_SLOT_AVAILABLE"
+          },
+          "status": 200
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "the reply to slot.reserve: no slot",
+      "key": "f9200081",
+      "matchingRules": {
+        "body": {
+          "$.body.detail": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.body.flightOperationId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.status": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "integer"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no free slot at OPO"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "testname": "aisafe.contracts.SlotRepliesPactTest.compensatesWhenTheRouteIsNotActive(AsynchronousMessage)"
+      },
+      "contents": {
+        "content": {
+          "body": {
+            "detail": "why",
+            "flightOperationId": "pact-1",
+            "outcome": "REJECTED",
+            "reason": "ROUTE_NOT_ACTIVE"
+          },
+          "status": 200
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "the reply to slot.reserve: route not active",
+      "key": "89d0061e",
+      "matchingRules": {
+        "body": {
+          "$.body.detail": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.body.flightOperationId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.status": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "integer"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json"
+      },
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "the route OPO-MAD is not active"
+        }
+      ],
+      "type": "Asynchronous/Messages"
+    }
+  ],
+  "metadata": {
+    "pact-jvm": {
+      "version": "4.7.7"
+    },
+    "pactSpecification": {
+      "version": "4.0"
+    },
+    "plugins": [
+
+    ]
+  },
+  "provider": {
+    "name": "airports-routes-replies"
+  }
+}

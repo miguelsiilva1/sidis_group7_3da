@@ -1,0 +1,440 @@
+{
+  "consumer": {
+    "name": "flight-ops"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "testname": "aisafe.contracts.AirportsRoutesHttpPactTest.readsAnActiveRoute(MockServer)",
+        "text": [
+
+        ]
+      },
+      "description": "a query for an active route",
+      "key": "9847c3bf",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "the route OPO-LIS is active"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Authorization": [
+            "Bearer token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer .+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/internal/routes/OPO/LIS"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "destinationIataCode": "LIS",
+            "distanceKm": 277.0,
+            "estimatedFlightTime": 45,
+            "minimumCapacity": 100,
+            "minimumRange": 280.0,
+            "originIataCode": "OPO",
+            "status": "ACTIVE"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.distanceKm": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.estimatedFlightTime": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.minimumCapacity": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.minimumRange": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "testname": "aisafe.contracts.AirportsRoutesHttpPactTest.sendsTheCopyOfAFlight(MockServer)",
+        "text": [
+
+        ]
+      },
+      "description": "the copy of a flight",
+      "key": "ca9b8257",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "the route OPO-LIS is active"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "aircraftRegistration": "CS-TKA",
+            "arrivalDateTime": "2031-01-01T10:45:00Z",
+            "departureDateTime": "2031-01-01T10:00:00Z",
+            "destinationIataCode": "LIS",
+            "id": "pact-LIS",
+            "originIataCode": "OPO",
+            "status": "SCHEDULED",
+            "version": 0
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.aircraftRegistration": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.arrivalDateTime": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.departureDateTime": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.version": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer .+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "PUT",
+        "path": "/internal/flights/pact-LIS"
+      },
+      "response": {
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "testname": "aisafe.contracts.AirportsRoutesHttpPactTest.takes409AsRouteNotActive(MockServer)",
+        "text": [
+
+        ]
+      },
+      "description": "the copy of a new flight on a route that is not active",
+      "key": "eb5f779d",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "the route OPO-MAD is not active"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "aircraftRegistration": "CS-TKA",
+            "arrivalDateTime": "2031-01-01T10:45:00Z",
+            "departureDateTime": "2031-01-01T10:00:00Z",
+            "destinationIataCode": "MAD",
+            "id": "pact-MAD",
+            "originIataCode": "OPO",
+            "status": "SCHEDULED",
+            "version": 0
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.aircraftRegistration": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.arrivalDateTime": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.departureDateTime": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.version": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer .+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "PUT",
+        "path": "/internal/flights/pact-MAD"
+      },
+      "response": {
+        "status": 409
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "testname": "aisafe.contracts.AirportsRoutesHttpPactTest.takes404AsNoRoute(MockServer)",
+        "text": [
+
+        ]
+      },
+      "description": "a query for a route that does not exist",
+      "key": "44798bad",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "there is no route OPO-CDG"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Authorization": [
+            "Bearer token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer .+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/internal/routes/OPO/CDG"
+      },
+      "response": {
+        "status": 404
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "testname": "aisafe.contracts.AirportsRoutesHttpPactTest.takes404OnACopyAsNoRoute(MockServer)",
+        "text": [
+
+        ]
+      },
+      "description": "the copy of a flight on a route that does not exist",
+      "key": "a65a448",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "there is no route OPO-CDG"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "aircraftRegistration": "CS-TKA",
+            "arrivalDateTime": "2031-01-01T10:45:00Z",
+            "departureDateTime": "2031-01-01T10:00:00Z",
+            "destinationIataCode": "CDG",
+            "id": "pact-CDG",
+            "originIataCode": "OPO",
+            "status": "SCHEDULED",
+            "version": 0
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.aircraftRegistration": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.arrivalDateTime": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.departureDateTime": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.version": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer .+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "PUT",
+        "path": "/internal/flights/pact-CDG"
+      },
+      "response": {
+        "status": 404
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    }
+  ],
+  "metadata": {
+    "pact-jvm": {
+      "version": "4.7.7"
+    },
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "airports-routes"
+  }
+}

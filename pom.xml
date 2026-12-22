@@ -33,6 +33,7 @@
 		<archunit.version>1.4.0</archunit.version>
 		<opencsv.version>5.9</opencsv.version>
 		<resilience4j.version>2.4.0</resilience4j.version>
+		<pact.version>4.7.7</pact.version>
 		<jib.version>3.5.2</jib.version>
 		<!-- Base image for the service images built by Jib -->
 		<jib.from.image>eclipse-temurin:25-jre</jib.from.image>
