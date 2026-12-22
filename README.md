@@ -32,7 +32,7 @@ All endpoints are authenticated via **JWT** (issued by the login, checked by eac
 | -------------- | ---------------------------------------------------------------- |
 | Language       | Java 25                                                          |
 | Framework      | Spring Boot 4                                                    |
-| Persistence    | Spring Data JPA + Hibernate + H2 (one file per replica) + Flyway |
+| Persistence    | Spring Data JPA + Hibernate + H2 (one file per replica) + Flyway; one PostgreSQL per service for what its replicas share |
 | Security       | Spring Security + JWT, HTTPS at the entry, audit trail           |
 | API style      | REST + HATEOAS (Spring HATEOAS)                                  |
 | API docs       | SpringDoc OpenAPI (Swagger UI)                                   |
@@ -243,6 +243,9 @@ entities and migrations disagree does not start, and its tests fail.
   `airports-routes/.../V2__one_route_per_origin_and_destination.sql`).
 - **A new service** starts with `V1__initial_schema.sql`, and the same two lines in its
   `application.properties` (`ddl-auto=validate`, `flyway.baseline-on-migrate=true`).
+- What the replicas of a service share (event store, departure slots, Saga state) is in a PostgreSQL, with
+  its own files in `db/event-store`, `db/slot-store` and `db/saga-store`
+  ([ADR 0007](docs/adr/0007-shared-stores.md)).
 - Databases created before Flyway (by Hibernate) are taken as being at version 1, and get only the
   later files.
 
