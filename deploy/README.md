@@ -1,17 +1,24 @@
 # Deployment
 
 One script builds the whole AISafe environment: three machines, a k3s cluster on them, the
-services with three replicas each, a login on every machine, and the vigia that turns machines
-back on and moves replicas when a machine is lost. Running it again brings the environment up to
+services with three replicas each, Keycloak, RabbitMQ, PostgreSQL, and the vigia that turns machines
+back on and moves replicas when a machine is lost. Or, [on one computer](#on-one-computer), a cluster of a single node. Running it again brings the environment up to
 date and changes only what changed.
 
 ```
 deploy/
 ├── config.example.sh     # everything that differs per person: copy to config.sh
 ├── setup.sh              # builds or updates the environment
+├── config.laptop.sh      # one computer: used as it is
+├── test.sh               # TLS checks and Postman collections against the cluster
+├── secret.sh             # prints one value of a Secret of the cluster
+├── teardown.sh           # deletes the environment
 ├── lib.sh                # shared by the scripts: configuration, SSH to the nodes
 ├── proxmox/              # only for VMs on Proxmox (the demo)
-├── manifests/            # the services (aisafe.yaml), the entries (envoy.yaml), failure-test.sh
+├── manifests/            # services (aisafe.yaml), entries (envoy.yaml), RabbitMQ, PostgreSQL, failure-test.sh
+├── keycloak/             # the authorization server and its realm
+├── pki/                  # makes the group's CA and the certificates
+├── compose/              # the same system in Docker Compose, for development
 ├── vigia/                # the watcher of the machines (runs in the cluster)
 └── dashboard/            # live map of the cluster and its requests, for demonstrations
 ```
@@ -24,7 +31,8 @@ deploy/
 | k3s, control plane on the 3                                          | every node                                   | The cluster keeps being managed with one node down                                     |
 | MetalLB                                                              | every node                                   | Virtual IPs that move to another node when theirs is lost                              |
 | Entry (Envoy)                                                        | every node                                   | Sends each request to a ready replica, and tries another when one fails                |
-| aircraft-maintenance ×3, airports-routes ×3, flight-ops ×3, login ×3 | one of each per node, each with its own disk | Replication between replicas (see the system documentation)                            |
+| aircraft-maintenance ×3, airports-routes ×3, flight-ops ×3 | one of each per node, each with its own disk | Replication between replicas (see the system documentation) |
+| Keycloak ×1, PostgreSQL ×3 (one per service) | any node | Tokens; what the replicas of a service must share ([ADR 0007](../docs/adr/0007-shared-stores.md)). One instance each: k3s starts it again |
 | RabbitMQ ×3 (Assignment 2)                                           | one broker per node, each with its own disk  | Events and commands between the services; quorum queues survive the loss of a node     |
 | Vigia                                                                | every node, one acting                       | Turns lost machines back on, isolates those that do not come back, gives replicas back |
 
@@ -39,6 +47,7 @@ On Proxmox, the VMs also get a watchdog: a VM whose system freezes is restarted 
   internet access. The VMs accept the keys that log in to Proxmox as root.
 - **Existing machines:** three machines with Debian or Ubuntu, reachable by SSH with a key, as a
   user with `sudo`.
+- `openssl` on this computer.
 - About 4 GB of memory per machine.
 - **Internet on the machines**: they download Debian packages, k3s, MetalLB and the images (Docker
   Hub and GitHub). A network that needs a proxy, or blocks those sites, makes the setup fail.
@@ -68,20 +77,49 @@ cp deploy/config.example.sh deploy/config.sh
 deploy/setup.sh
 ```
 
+### On one computer
+
+Needs only Docker, with about 7 GB of memory for it. The cluster is one k3s node inside a container, with the
+same manifests; without what needs several machines (virtual IPs, vigia, three brokers):
+
+```sh
+export CONFIG=deploy/config.laptop.sh
+deploy/setup.sh          # from scratch
+deploy/test.sh           # TLS checks and Postman collections
+deploy/teardown.sh       # deletes the container and its data
+```
+
+The addresses are `https://localhost:10441` (aircraft-maintenance), `10442` (airports-routes), `10443`
+(flight-ops), `10445` (Keycloak) and `10446` (RabbitMQ), and `http://localhost:308xx` for one replica. `deploy/compose`
+uses the same ports: only one of the two at a time. `kubectl` runs inside:
+`docker exec aisafe-k3s kubectl -n aisafe get pods`.
+
+### On three machines
+
 It takes about 15 minutes the first time. At the end it waits until everything is normal, tries a
 login and a request through the virtual IPs, and prints the addresses.
 
-The virtual IPs answer only with **HTTPS** (port 443). The certificate is made by `setup.sh app` on a
-node, for the four virtual IPs, and kept in the Secret `entry-tls` (made again when the virtual IPs
-change). It is self-signed, so clients must trust it: `setup.sh` saves it in `deploy/entry.crt`
-(`curl --cacert deploy/entry.crt https://<virtual IP>/...`). Inside the cluster the requests still go
-in plain HTTP (see the limitations in the system documentation).
+The virtual IPs answer only with **HTTPS** (port 443). `setup.sh app` makes the certificates on this computer
+(`deploy/pki/make-certs.sh`; the CA's key never leaves it) and stores each as the Secret `tls-<component>`. Clients
+must trust the group's CA, which `setup.sh` saves in `deploy/entry.crt`
+(`curl --cacert deploy/entry.crt https://<virtual IP>/...`). Inside the cluster every connection uses mutual TLS
+([security.md](../docs/security.md)). Whoever updates the environment from another computer needs the same
+`deploy/pki/out/`: without it, `setup.sh` makes a new CA and every pod restarts with it.
+
+The passwords of the users and the services' client secrets are random, in the Secret `keycloak-realm`:
+
+```sh
+deploy/secret.sh keycloak-realm users-password        # operator, atcc, ...; for admin: admin-user-password
+```
+
+A cluster deployed before Assignment 3 has to be made again (`deploy/teardown.sh`, then `deploy/setup.sh`): the pods now
+run without root and cannot write on the old disks.
 
 | Stage    | Command                    | What it does                                                                                       |
 | -------- | -------------------------- | -------------------------------------------------------------------------------------------------- |
 | machines | `deploy/setup.sh machines` | Creates or updates the VMs on Proxmox (nothing with `MACHINES=existing`)                           |
 | cluster  | `deploy/setup.sh cluster`  | Prepares the nodes, installs k3s one node at a time, and MetalLB                                   |
-| app      | `deploy/setup.sh app`      | Deploys RabbitMQ and its users, the services, the logins and the entries; also after a code change |
+| app      | `deploy/setup.sh app`      | Certificates, Keycloak, RabbitMQ and its users, PostgreSQL, the services and the entries; also after a code change |
 | vigia    | `deploy/setup.sh vigia`    | Deploys the vigia and gives it access to the machines                                              |
 | check    | `deploy/setup.sh check`    | Waits until everything is normal and tries the services                                            |
 
@@ -96,11 +134,11 @@ in plain HTTP (see the limitations in the system documentation).
   services it reads), and the user `postman` for the tests;
 - starts the services with `EVENTS_ENABLED=true` and their own user.
 
-The console and the management API are at `https://<VIP_RABBITMQ>` (add `VIP_RABBITMQ` to an older
-`deploy/config.sh`, from `config.example.sh`), with the entries' certificate. To log in as `admin`:
+It accepts only TLS, and AMQP only from clients with a certificate of the group's CA. The console and the
+management API are at `https://<VIP_RABBITMQ>`. To log in as `admin`:
 
 ```sh
-ssh sidis@<node> "sudo k3s kubectl -n aisafe get secret aisafe-rabbitmq -o go-template='{{index .data \"admin-password\"}}'" | base64 -d
+deploy/secret.sh aisafe-rabbitmq admin-password
 ```
 
 `deploy/manifests/failure-test.sh rabbitmq-crash` kills a broker while requests run.
@@ -145,10 +183,12 @@ deploy/manifests/failure-test.sh node-off               # only one
 ```
 
 It sends requests without pause to the virtual IPs while it causes one failure at a time (a replica
-or a login killed, a deploy, a node powered off, a node frozen), and counts the requests that failed
+killed, a deploy, a node powered off, a node frozen), and counts the requests that failed
 or got a wrong answer. Run it from a computer that reaches the virtual IPs (Linux, macOS or WSL).
 
 ## Watching it live (demo dashboard)
+
+Not updated for Assignment 3 yet: it still logs in at the old login service.
 
 ```sh
 deploy/dashboard/dashboard.sh                           # then open http://localhost:8099

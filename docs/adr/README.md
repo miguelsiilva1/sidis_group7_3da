@@ -11,4 +11,4 @@ group has not agreed on it yet.
 | [0004](0004-container-images.md) | Multi-stage Dockerfile, non-root, next to Jib | Proposed |
 | [0005](0005-service-token-or-user-token.md) | Services call each other with their own token; only the same request keeps the user's | Accepted |
 | [0006](0006-mutual-tls.md) | Mutual TLS in the services, with a private CA made by a script | Accepted |
-| [0007](0007-shared-stores.md) | One small PostgreSQL per service, only for what its replicas must share | Proposed |
+| [0007](0007-shared-stores.md) | One small PostgreSQL per service, only for what its replicas must share | Accepted |

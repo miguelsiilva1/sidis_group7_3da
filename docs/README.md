@@ -1,9 +1,11 @@
 # AISafe - Distributed System Documentation
 
 Documentation of the distributed version of AISafe (SIDIS, Assignment 1): the PSOFT monolith split
-into three services plus a login, each replicated three times on a k3s cluster. **Assignment 2**
+into three services, each replicated three times on a k3s cluster. **Assignment 2**
 (RabbitMQ between the services, CQRS, a database per instance) is in
-[`assignment-2.md`](assignment-2.md); this document describes the base it builds on. The documentation of
+[`assignment-2.md`](assignment-2.md); this document describes the base it builds on. In **Assignment 3**
+Keycloak took the place of the login, and every connection uses mutual TLS ([`security.md`](security.md)): sections 2,
+9, 11 and 13 say so where it changed. The documentation of
 the original monolith (use cases, glossary, FURPS+, domain model) is in
 [`../docs_monolith/`](../docs_monolith/README.md).
 
@@ -40,8 +42,8 @@ the vigia asks it to turn a stopped VM back on.
 | aircraft-maintenance | aircraft, aircraft models, maintenance records, templates, parts | 8081                                                  | 192.168.124.25                     | 3              |
 | airports-routes      | airports, certifications, routes, route history                  | 8082                                                  | 192.168.124.26                     | 3              |
 | flight-ops           | scheduled flights, utilization reports                           | 8083                                                  | 192.168.124.27                     | 3              |
-| login                | accounts; issues the JWT                                         | 8085                                                  | 192.168.124.28                     | 3 (one per VM) |
-| entry (Envoy)        | nothing: ends HTTPS and sends each request to a ready replica    | 10441-10445 (HTTPS), 10081-10082 (inside the cluster) | behind every virtual IP (port 443) | one per VM     |
+| Keycloak             | accounts and roles; issues the JWT (Assignment 3; before, login) | 8443                                                  | 192.168.124.28                     | 1              |
+| entry (Envoy)        | nothing: ends HTTPS and sends each request to a ready replica    | 10441-10446 (HTTPS), 10081-10082 (mutual TLS, inside) | behind every virtual IP (port 443) | one per VM     |
 
 Split by business capability, as the assignment suggests. Dependencies go one way only,
 **flight-ops → airports-routes → aircraft-maintenance**, so there are no cycles and
@@ -178,10 +180,10 @@ peers for what it should hold (`ReplicaSync`), which repairs anything missed.
 | VM frozen            | Restarted by the Proxmox watchdog                                                                                                                                                                         |
 | A peer slow or down  | Timeouts, retry, circuit breaker; partial answers are marked (503 / `X-Partial-Result`), never wrong                                                                                                      |
 | Another service down | Only what needs it fails, with 503 and `Retry-After` (e.g. US203 without aircraft-maintenance); a flight cannot be scheduled, and a compensation that cannot be delivered is stored and retried every 5 s |
-| A login down         | The other logins answer through the login virtual IP; tokens already issued keep working (each service checks them itself)                                                                                |
+| Keycloak down        | It is one instance: nobody can log in until it is back (k3s starts it again). Tokens already issued keep working, as each service checks them itself |
 
 `deploy/manifests/failure-test.sh` sends requests without pause while it kills a replica or a
-login, redeploys, powers off a VM or freezes one, and counts the requests that failed.
+service, redeploys, powers off a VM or freezes one, and counts the requests that failed.
 
 **Measured** on 2026-10-30, on the reference cluster (commit `15bb7ca`, the entries closed to `/internal`),
 with 14 kinds of request running at the same time (reads, listings, writes and deletes of aircraft and
@@ -230,12 +232,12 @@ Section 7 (diagram above).
 
 | Measure                         | How                                                                                                                                                                                                                                                                                                                                              | Status                                                                 |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| Authentication of users         | login issues a JWT (HMAC-SHA, shared secret from a k3s Secret); every service validates it locally, without calling login                                                                                                                                                                                                                        | Done                                                                   |
+| Authentication of users         | Keycloak issues a JWT (RS256); every service validates it locally ([security.md](security.md)) | Done |
 | Access control (RBAC)           | per service, the same rules as the monolith (`SecurityConfig` of each service); 401 without a token, 403 with the wrong role                                                                                                                                                                                                                     | Done                                                                   |
-| Authentication between services | contracts C1-C5 carry the user's token (the callee applies its own rules), or, outside a user's request (sample data at start-up, retried compensations) flight-ops sends its replica's service token instead; replication between replicas (`/internal/replicas/**`) needs a service token (role `SERVICE`)                                     | Done, with the same secret as user tokens                              |
+| Authentication between services | the token of the service that calls (Client Credentials, role `SERVICE`), and its certificate ([ADR 0005](adr/0005-service-token-or-user-token.md)) | Done |
 | Traceability                    | every log line has the replica and the correlation id (`X-Correlation-Id`), passed on to peers and other services                                                                                                                                                                                                                                | Done                                                                   |
-| Internal routes not exposed     | through the virtual IPs the entries answer 404 for `/internal/**` (contracts and replication) and for the H2 database console; services reach `/internal/**` only from inside the cluster (the entries' plain HTTP ports, or replica to replica)                                                                                                 | Done                                                                   |
-| Encryption in transit           | client to entry: HTTPS only (TLS 1.2 or later) on the virtual IPs, ended by Envoy; certificate for the four virtual IPs, made by `deploy/setup.sh` and kept in a k3s Secret (its key never leaves the cluster); plain HTTP on the virtual IPs is refused                                                                                         | Done for the client. **Not done** inside the cluster (see limitations) |
+| Internal routes not exposed     | through the virtual IPs the entries answer 404 for `/internal/**` and for the H2 console; services reach `/internal/**` only from inside the cluster, with a certificate and a service token | Done |
+| Encryption in transit           | client to entry and to Keycloak: HTTPS (TLS 1.2 or later); inside the cluster, mutual TLS with certificates of the group's CA, also for RabbitMQ; TLS for PostgreSQL ([ADR 0006](adr/0006-mutual-tls.md)) | Done |
 | Audit logging                   | every request to the API (`/api/**`), also those refused (401, 403), is one JSON line in its own file on the replica's disk (`/data/audit.log`, 5 files of 10 MB at most): time, user and roles, method and path, status, replica, correlation id, the peer that forwarded it, duration. Never the body or the token (`AuditFilter` in `common`) | Done                                                                   |
 
 On the running cluster: [HTTPS on a virtual IP, plain HTTP refused](screenshots/https.png), and
@@ -256,25 +258,21 @@ On the running cluster: [HTTPS on a virtual IP, plain HTTP refused](screenshots/
 
 ## 13. Known limitations
 
-- **Encryption only from the client to the entry** (section 11): inside the cluster (entry to
-  replica, replica to replica, service to service) requests go in plain HTTP; to add, mutual TLS
-  there, and RS256 tokens with a public key (JWKS) so services cannot issue tokens.
+- **Keycloak and each PostgreSQL are one instance** ([ADR 0001](adr/0001-keycloak-replaces-login.md),
+  [ADR 0007](adr/0007-shared-stores.md)): while one is down, k3s starts it again, but nobody logs in, or that
+  service cannot run Sagas, reserve slots or append events.
 - **The audit trail is split by replica**: each replica writes what it answered on its own disk, so
   following a request means reading the trail of the replicas involved (the correlation id joins
   them); it is lost with the replica's disk, and login attempts are recorded without the user name
   (it is only in the body). Replication between replicas (`/internal/**`) is not in it.
-- **Inside the cluster the internal routes only need a valid token** (`/internal/**`): the contracts C1-C5 accept any
-  role (the caller forwards the user's token), and each replica's H2 console is still on (default
-  credentials). Both are closed to clients (404 through the virtual IPs), but anything already inside
-  the cluster could reach them; to add, the service token for C1-C5 and the console turned off.
 - **Losing a whole machine is not invisible** (section 9): for about 30 s some listings are marked
   partial and some writes get 503 ("try again"); a request already sent to the machine that died can
   stay unanswered until the client gives up.
 - **A route re-created right after its deletion can get 409**: until the deletion reaches every
   replica, the uniqueness check can still find the old route on a peer.
-- **The entries' certificate is self-signed**: every client has to trust `deploy/entry.crt`; in
+- **The certificates come from the group's own CA**: every client has to trust `deploy/entry.crt`; in
   production it would come from a certificate authority the clients already trust.
-- **The node ports for tests** (one replica directly) are plain HTTP and bypass the entry.
+- **The node ports for tests** (one replica directly) are plain HTTP from the client to the entry.
 - **Last writer wins** depends on the clocks of the VMs being synchronised (NTP); of two concurrent
   changes to the same record, one is lost without warning.
 - **Uniqueness during a partition** is best effort (section 8).

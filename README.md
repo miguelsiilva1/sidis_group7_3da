@@ -12,7 +12,7 @@ AISafe is designed to manage the operational data of an airline organisation. It
 - Schedule and record **maintenance** operations with templates, parts inventory, and technician notes
 - **Schedule flights**, assigning an available aircraft to a route
 
-The system is distributed (SIDIS): the original monolith is split into **three services and a login**, each running as **three replicas** with their own database. A replica that does not hold the requested data asks its peers (peer-to-peer forwarding and aggregation), every write is copied to other replicas (eventual consistency), and the system keeps answering with a replica or a whole machine down.
+The system is distributed (SIDIS): the original monolith is split into **three services**, each running as **three replicas** with their own database. A replica that does not hold the requested data asks its peers (peer-to-peer forwarding and aggregation), every write is copied to other replicas (eventual consistency), and the system keeps answering with a replica or a whole machine down.
 
 The system is built around **role-based access control** with five distinct roles:
 
@@ -24,7 +24,7 @@ The system is built around **role-based access control** with five distinct role
 | Maintenance Technician | Record maintenance operations                                         |
 | Maintenance Supervisor | Manage parts, templates, and maintenance oversight                    |
 
-All endpoints are authenticated via **JWT** (issued by the login, checked by each service) and return **HAL-compliant** responses (HATEOAS) with links to related resources.
+All endpoints are authenticated via **JWT** (issued by Keycloak, checked by each service) and return **HAL-compliant** responses (HATEOAS) with links to related resources.
 
 ## Tech Stack
 
@@ -39,7 +39,7 @@ All endpoints are authenticated via **JWT** (issued by the login, checked by eac
 | Validation     | Jakarta Validation + Hibernate Validator                         |
 | Utilities      | Lombok                                                           |
 | Build          | Maven (wrapper included - no local install required), Jib images |
-| Infrastructure | Proxmox VMs, k3s, MetalLB (virtual IPs), Envoy (entry), vigia    |
+| Infrastructure | Proxmox VMs, k3s, MetalLB (virtual IPs), Envoy (entry), Keycloak, RabbitMQ, PostgreSQL, vigia |
 
 ## Architecture
 
@@ -50,7 +50,7 @@ The system is made of four services and a shared library, one Maven module each:
 | `aircraft-maintenance` | aircraft, aircraft models, maintenance records, templates, parts   | 8081 | -                                                       |
 | `airports-routes`      | airports, certifications, routes, route history                    | 8082 | aircraft-maintenance (C1, C3)                           |
 | `flight-ops`           | scheduled flights (Saga), utilization reports                      | 8083 | airports-routes (C2, C5), aircraft-maintenance (C1, C4) |
-| `login`                | accounts; issues the JWT                                           | 8085 | -                                                       |
+| `login`                | accounts; issues the JWT in development only (on a cluster, Keycloak) | 8085 | -                                                       |
 | `common`               | library: forwarding, replication, token validation, tracing, audit | -    | -                                                       |
 
 Requests flow through the cluster like this:
@@ -131,7 +131,17 @@ Full architecture (C4 context and containers, logical and physical views, contra
 
 ## Getting Started
 
-**On a cluster** (three VMs on Proxmox, or three existing Debian/Ubuntu machines):
+**On one computer** (needs Docker with about 7 GB of memory; not Java): a k3s cluster of one node in a container, with
+everything (services, Keycloak, RabbitMQ, PostgreSQL, mutual TLS):
+
+```bash
+export CONFIG=deploy/config.laptop.sh
+deploy/setup.sh       # from scratch
+deploy/test.sh        # TLS checks and Postman collections
+deploy/teardown.sh    # deletes it
+```
+
+**On a cluster of three nodes** (three VMs on Proxmox, or three existing Debian/Ubuntu machines):
 
 ```bash
 cp deploy/config.example.sh deploy/config.sh   # machines, network, virtual IPs
@@ -142,16 +152,16 @@ Step by step, requirements and troubleshooting: [`deploy/README.md`](deploy/READ
 
 | Resource             | URL                                                         |
 | -------------------- | ----------------------------------------------------------- |
-| Login                | `https://<VIP_LOGIN>/api/auth/login`                        |
+| Keycloak (tokens)    | `https://<VIP_LOGIN>/realms/aisafe/protocol/openid-connect/token` |
 | A service            | `https://<VIP of the service>/api/...`                      |
 | One replica directly | `http://<any node>:<30810-30812, 30820-30822, 30830-30832>` |
 | Swagger UI           | `/swagger-ui.html` of any replica                           |
 
-The virtual IPs answer only with HTTPS. Their certificate is self-signed, made by `deploy/setup.sh`
-and saved in `deploy/entry.crt`: trust it in the client (`curl --cacert deploy/entry.crt`, Postman:
+The virtual IPs answer only with HTTPS. Their certificates are signed by the group's CA, which
+`deploy/setup.sh` makes and saves in `deploy/entry.crt`: trust it in the client (`curl --cacert deploy/entry.crt`, Postman:
 see [`docs/postman/README.md`](docs/postman/README.md)).
 
-**On one computer** (development; needs Java 25):
+**Without containers** (development; needs Java 25; users come from the old `login` service):
 
 ```bash
 ./mvnw package -DskipTests
@@ -173,6 +183,9 @@ Several replicas of one service on one computer: give each a `PORT`, a `NODE_ID`
 
 ### Default Credentials
 
+Only for the development mode above. On a cluster the users are in Keycloak (realm `aisafe`), with random
+passwords: `deploy/secret.sh keycloak-realm users-password` (for `admin`, `admin-user-password`).
+
 | Username   | Password      | Role                   |
 | ---------- | ------------- | ---------------------- |
 | admin      | admin123      | Admin                  |
@@ -181,7 +194,7 @@ Several replicas of one service on one computer: give each a `PORT`, a `NODE_ID`
 | technician | technician123 | Maintenance Technician |
 | supervisor | supervisor123 | Maintenance Supervisor |
 
-Authenticate via `POST /api/auth/login` on the login to receive a JWT token, then pass it as `Authorization: Bearer <token>` on subsequent requests to any service.
+Authenticate via `POST /api/auth/login` on the login (on a cluster, at Keycloak's token endpoint) to receive a JWT token, then pass it as `Authorization: Bearer <token>` on subsequent requests to any service.
 
 ## The system running
 
@@ -268,10 +281,10 @@ To run all tests:
 ./mvnw test
 ```
 
-End to end, against the cluster:
+End to end, against the cluster (`deploy/test.sh` runs the TLS checks and every Postman collection):
 
 - **Postman** ([`docs/postman/`](docs/postman/README.md)): local access, forwarding between replicas, aggregation, catalogs, calls between services, roles, failures.
-- **Failure test** (`deploy/manifests/failure-test.sh`): requests without pause while replicas, logins and VMs fail, counting the requests that failed.
+- **Failure test** (`deploy/manifests/failure-test.sh`): requests without pause while replicas and VMs fail, counting the requests that failed.
 - **Demo dashboard** (`deploy/dashboard/dashboard.sh`): a live map of the machines, replicas and requests, to see forwarding, retries and failures as they happen ([deploy/README.md](deploy/README.md#watching-it-live-demo-dashboard)).
 
 ## Team Tooling

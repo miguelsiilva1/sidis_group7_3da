@@ -20,9 +20,9 @@ with a secret shared by every service, and the replicas minted their own HMAC se
   hierarchy maps it (in airports-routes: FLIGHT_PLANNER inherits ATCC; AUDITOR is added to every GET).
 - The services use Client Credentials for their own calls (ADR 0005). The HMAC tokens of the login
   service are accepted only by a service that is given `JWT_SECRET`, which has no default; with
-  Keycloak it is not given. The login service is removed when the cluster's manifests use Keycloak.
+  Keycloak it is not given. The login service is no longer deployed.
 - Passwords and client secrets are `${...}` placeholders in the realm file, filled from the Secret
-  `keycloak-realm`; `install.sh` generates them and keeps them only on the installer's computer.
+  `keycloak-realm`; `deploy/setup.sh` generates them, and they are only in the cluster.
 
 ## Alternatives
 - Keep the login service and only add roles: does not meet "OAuth2 authorisation server".
@@ -32,10 +32,11 @@ with a secret shared by every service, and the replicas minted their own HMAC se
 
 ## Consequences
 - Keycloak is the heaviest pod (512 to 768 Mi) and starts slowly; it runs as one instance.
-- `start-dev` (embedded database) is used: realm state lives in the import file. A limitation to
+- `start-dev` (embedded database) is used: one file on its disk. A limitation to
   write in the report; a production Keycloak would use PostgreSQL and `start`.
 - Issuer and JWK URL are configured apart (`security.oauth2.issuer-uri`, `security.oauth2.jwk-set-uri`):
   the issuer is the public address, the keys are fetched inside the cluster.
 - The Postman collections log in at Keycloak (`auth` in the environment).
-- Still to do: the cluster's manifests, and with them the removal of the login service and of the sample
-  passwords in its `Bootstrap`.
+- Keycloak keeps its database, and so its keys, on a disk: with new keys, the tokens already issued would be
+  refused, and the services could not call each other until theirs ended. The import only happens on an empty disk.
+- Still to do: remove the module `login` and the sample passwords in its `Bootstrap`.

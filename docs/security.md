@@ -5,7 +5,8 @@
 Keycloak (realm `aisafe`, [`deploy/keycloak/`](../deploy/keycloak/)) issues every token. Each service
 validates it by itself, without calling Keycloak: RS256 signature (public keys fetched once and
 cached), issuer, audience (`aisafe`) and expiration (15 min). A token that fails any of these is
-treated as no token: 403.
+treated as no token: 403. A replica that has not been able to fetch the keys yet (Keycloak down when it
+started) cannot tell, and answers 503 with `Retry-After`; the entry then tries another replica.
 
 | Who | Grant | Client | Token |
 |---|---|---|---|
@@ -40,20 +41,23 @@ Spring profile `tls` (`application-tls.properties` in common):
 - a service only accepts connections with a certificate of that CA (`server.ssl.client-auth=need`);
 - as a client it shows its own, and checks the CA and the name of the server;
 - RabbitMQ listens only on 5671 (TLS) and also asks for a certificate;
+- each PostgreSQL has a certificate, which its service checks (`sslmode=verify-full`);
 - health is also on port 9090, in plain HTTP and with nothing else, for the probes of Kubernetes.
 
-Clients do not need a certificate: they talk to the entry, which has one. See
+Clients do not need a certificate: they talk to the entry, which has one, and to Keycloak. The entry answers
+404 for `/internal/**` on a connection without a certificate. `deploy/test.sh tls` checks all this on the
+cluster. See
 [ADR 0006](adr/0006-mutual-tls.md).
 
 ## Secrets
 
 Nothing secret has a default: a service without `OAUTH2_*` or `JWT_SECRET` does not start. Scripts make
-random values and keep them outside git (`deploy/keycloak/.secrets.env`, `deploy/compose/.run/`,
-`deploy/pki/out/`) or in Kubernetes Secrets. The key in `src/test/resources` signs only the tokens of
+random values and keep them outside git (`deploy/compose/.run/`, `deploy/pki/out/`) or in Kubernetes
+Secrets. The key in `src/test/resources` signs only the tokens of
 the unit tests.
 
-Still in the repository: the sample users' passwords in `Bootstrap` of the old login service. They go
-away with that service, when the cluster's manifests move to Keycloak.
+Still in the repository: the sample users' passwords in `Bootstrap` of the old login service, which is no
+longer deployed. They go away with that module.
 
 ## Access-control matrix (role × endpoint)
 

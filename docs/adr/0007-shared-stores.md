@@ -1,6 +1,6 @@
 # 0007 - One small PostgreSQL per service, only for what its replicas must share
 
-**Status:** Proposed (joins the work of three branches; to be confirmed by the group)
+**Status:** Accepted (joins the work of three branches)
 
 ## Context
 In Assignment 2 each replica has its own database (H2), and the replicas copy their changes to each
@@ -35,6 +35,7 @@ statement also says that replication and the other patterns of Assignments 1 and
   stream, or the same slot, at the same time.
 
 ## Consequences
-- The PostgreSQL is a single point of failure for the Sagas, not for the reads.
+- Each PostgreSQL is one instance: while it is down its service cannot run Sagas, reserve slots or append
+  events, but the reads go on. Removing this last single point of failure needs a replicated PostgreSQL.
 - A step that writes to both databases is not atomic: each is committed on its own.
-- The connections to PostgreSQL are not encrypted yet.
+- The connections to PostgreSQL use TLS, and the services check its certificate ([ADR 0006](0006-mutual-tls.md)).

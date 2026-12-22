@@ -1,6 +1,6 @@
 # 0006 - Mutual TLS in the services, with a private CA made by a script
 
-**Status:** Accepted (WP4); the cluster's manifests still have to turn it on
+**Status:** Accepted (WP4)
 
 ## Context
 Assignment 3 asks for mutual TLS between internal services, with certificates of a private CA, and TLS to
@@ -13,6 +13,8 @@ the broker.
 - `make-certs.sh` (openssl) is the CA. Its key stays on the computer of who installs.
 - The entry has a certificate too, so the services have a single port, always with mutual TLS.
 - Health has a port of its own in plain HTTP: the kubelet has no certificate.
+- The PostgreSQL servers have a certificate too, and the services check it (`sslmode=verify-full`); they log in
+  with a password.
 - RabbitMQ asks for a certificate, and the services still log in with user and password, because the
   permissions are per user.
 
@@ -23,7 +25,7 @@ the broker.
 - One certificate for everything: simpler, but no service could be told from another.
 
 ## Consequences
-- Certificates last 365 days and are not renewed by themselves: delete them from `deploy/pki/out`, run
-  the script and restart the services.
+- Certificates last 365 days and are not renewed by themselves: delete them from `deploy/pki/out` and run
+  `deploy/setup.sh app`, which restarts what uses them.
 - There is no revocation: a stolen key means a new CA.
 - Being "a certificate of the group" opens the connection; what the caller may do is decided by its token.
