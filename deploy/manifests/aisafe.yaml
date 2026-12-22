@@ -131,13 +131,13 @@ spec:
               value: aircraft-maintenance
             - name: RABBITMQ_PASSWORD
               valueFrom: { secretKeyRef: { name: aisafe-rabbitmq, key: aircraft-maintenance-password } }
-            # The aircraft event store, shared by the three replicas (postgres-aircraft-maintenance.yaml)
+            # The aircraft event store, shared by the three replicas (postgres.yaml)
             - name: EVENT_STORE_URL
               value: jdbc:postgresql://postgres-aircraft-maintenance.aisafe.svc.cluster.local:5432/aircraft_events
             - name: EVENT_STORE_USERNAME
               value: aircraft-maintenance
             - name: EVENT_STORE_PASSWORD
-              valueFrom: { secretKeyRef: { name: aisafe-postgres-aircraft-maintenance, key: password } }
+              valueFrom: { secretKeyRef: { name: aisafe-postgres, key: aircraft-maintenance-password } }
           volumeMounts:
             - name: data
               mountPath: /data
@@ -335,6 +335,13 @@ spec:
               value: airports-routes
             - name: RABBITMQ_PASSWORD
               valueFrom: { secretKeyRef: { name: aisafe-rabbitmq, key: airports-routes-password } }
+            # The departure slots, shared by the three replicas (postgres.yaml)
+            - name: SLOT_STORE_URL
+              value: jdbc:postgresql://postgres-airports-routes.aisafe.svc.cluster.local:5432/departure_slots
+            - name: SLOT_STORE_USERNAME
+              value: airports-routes
+            - name: SLOT_STORE_PASSWORD
+              valueFrom: { secretKeyRef: { name: aisafe-postgres, key: airports-routes-password } }
             # aircraft-maintenance (contracts C1 and C3), through the entry of this VM (below)
             - name: AIRCRAFT_MAINTENANCE_URL
               value: http://aircraft-maintenance-local
@@ -564,6 +571,13 @@ spec:
               value: flight-ops
             - name: RABBITMQ_PASSWORD
               valueFrom: { secretKeyRef: { name: aisafe-rabbitmq, key: flight-ops-password } }
+            # The state of the SFO Sagas, shared by the three replicas (postgres.yaml)
+            - name: SAGA_STORE_URL
+              value: jdbc:postgresql://postgres-flight-ops.aisafe.svc.cluster.local:5432/sagas
+            - name: SAGA_STORE_USERNAME
+              value: flight-ops
+            - name: SAGA_STORE_PASSWORD
+              valueFrom: { secretKeyRef: { name: aisafe-postgres, key: flight-ops-password } }
             # aircraft-maintenance (contracts C1 and C4), through the entry of this VM (below)
             - name: AIRCRAFT_MAINTENANCE_URL
               value: http://aircraft-maintenance-local

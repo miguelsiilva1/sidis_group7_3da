@@ -1,27 +1,23 @@
-# PostgreSQL databases for AISafe (one instance per service, shared by all replicas of that service).
-# Refines Assignment 2's database-per-instance model so that:
-#   - aircraft-maintenance's event store (optimistic concurrency) is shared across replicas (WP1 c)
-#   - airports-routes' departure slots unique constraint is enforced across replicas (ADR 0002)
-#   - flight-ops' SFO Saga state store is shared across replicas for restart recovery (WP1 a)
+# What the replicas of a service share (Assignment 3): one small PostgreSQL per service, used by its
+# replicas and by nobody else. Everything else stays in each replica's own H2 (aisafe.yaml).
 #
-# Credentials come from the Kubernetes Secret `aisafe-postgres` (never stored in Git):
-#   kubectl -n aisafe create secret generic aisafe-postgres \
-#     --from-literal=aircraft-maintenance-password="$(openssl rand -hex 16)" \
-#     --from-literal=airports-routes-password="$(openssl rand -hex 16)" \
-#     --from-literal=flight-ops-password="$(openssl rand -hex 16)"
----
+#   postgres-aircraft-maintenance:5432   aircraft_events   the aircraft event store (WP1 c)
+#   postgres-airports-routes:5432        departure_slots   the departure slots of step T2 (ADR 0002)
+#   postgres-flight-ops:5432             sagas             the state of the SFO Sagas (WP1 a)
+#
+# Inside the cluster only. Their structure is made by the services themselves (Flyway). Applied by
+# deploy/setup.sh before the services; the passwords (Secret aisafe-postgres) are made by setup.sh,
+# never stored here.
 apiVersion: v1
 kind: Service
 metadata:
   name: postgres-aircraft-maintenance
   namespace: aisafe
 spec:
-  selector:
-    app: postgres-aircraft-maintenance
+  selector: { app: postgres-aircraft-maintenance }
   ports:
     - name: postgres
       port: 5432
-      targetPort: 5432
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -32,38 +28,38 @@ spec:
   serviceName: postgres-aircraft-maintenance
   replicas: 1
   selector:
-    matchLabels:
-      app: postgres-aircraft-maintenance
+    matchLabels: { app: postgres-aircraft-maintenance }
   template:
     metadata:
-      labels:
-        app: postgres-aircraft-maintenance
+      labels: { app: postgres-aircraft-maintenance }
     spec:
       containers:
         - name: postgres
-          image: postgres:17-alpine
+          image: postgres:18-alpine
+          args: [-c, shared_buffers=32MB, -c, max_connections=30]
           ports:
             - containerPort: 5432
           env:
             - name: POSTGRES_DB
-              value: aircraftmaintenance
+              value: aircraft_events
             - name: POSTGRES_USER
-              value: aircraft_maintenance
+              value: aircraft-maintenance
             - name: POSTGRES_PASSWORD
               valueFrom: { secretKeyRef: { name: aisafe-postgres, key: aircraft-maintenance-password } }
+          # PostgreSQL 18 keeps its data under /var/lib/postgresql/18/docker: the volume is its parent
           volumeMounts:
-            - { name: data, mountPath: /var/lib/postgresql/data }
+            - name: data
+              mountPath: /var/lib/postgresql
           resources:
             requests: { memory: 128Mi, cpu: 100m }
-            limits: { memory: 384Mi }
+            limits: { memory: 192Mi }
           readinessProbe:
-            exec: { command: [pg_isready, -U, aircraft_maintenance, -d, aircraftmaintenance] }
-            initialDelaySeconds: 5
+            exec: { command: [pg_isready, -U, aircraft-maintenance, -d, aircraft_events] }
             periodSeconds: 5
           livenessProbe:
-            exec: { command: [pg_isready, -U, aircraft_maintenance, -d, aircraftmaintenance] }
-            initialDelaySeconds: 15
+            exec: { command: [pg_isready, -U, aircraft-maintenance, -d, aircraft_events] }
             periodSeconds: 10
+            failureThreshold: 6
   volumeClaimTemplates:
     - metadata:
         name: data
@@ -79,12 +75,10 @@ metadata:
   name: postgres-airports-routes
   namespace: aisafe
 spec:
-  selector:
-    app: postgres-airports-routes
+  selector: { app: postgres-airports-routes }
   ports:
     - name: postgres
       port: 5432
-      targetPort: 5432
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -95,38 +89,38 @@ spec:
   serviceName: postgres-airports-routes
   replicas: 1
   selector:
-    matchLabels:
-      app: postgres-airports-routes
+    matchLabels: { app: postgres-airports-routes }
   template:
     metadata:
-      labels:
-        app: postgres-airports-routes
+      labels: { app: postgres-airports-routes }
     spec:
       containers:
         - name: postgres
-          image: postgres:17-alpine
+          image: postgres:18-alpine
+          args: [-c, shared_buffers=32MB, -c, max_connections=30]
           ports:
             - containerPort: 5432
           env:
             - name: POSTGRES_DB
-              value: airportsroutes
+              value: departure_slots
             - name: POSTGRES_USER
-              value: airports_routes
+              value: airports-routes
             - name: POSTGRES_PASSWORD
               valueFrom: { secretKeyRef: { name: aisafe-postgres, key: airports-routes-password } }
+          # PostgreSQL 18 keeps its data under /var/lib/postgresql/18/docker: the volume is its parent
           volumeMounts:
-            - { name: data, mountPath: /var/lib/postgresql/data }
+            - name: data
+              mountPath: /var/lib/postgresql
           resources:
             requests: { memory: 128Mi, cpu: 100m }
-            limits: { memory: 384Mi }
+            limits: { memory: 192Mi }
           readinessProbe:
-            exec: { command: [pg_isready, -U, airports_routes, -d, airportsroutes] }
-            initialDelaySeconds: 5
+            exec: { command: [pg_isready, -U, airports-routes, -d, departure_slots] }
             periodSeconds: 5
           livenessProbe:
-            exec: { command: [pg_isready, -U, airports_routes, -d, airportsroutes] }
-            initialDelaySeconds: 15
+            exec: { command: [pg_isready, -U, airports-routes, -d, departure_slots] }
             periodSeconds: 10
+            failureThreshold: 6
   volumeClaimTemplates:
     - metadata:
         name: data
@@ -142,12 +136,10 @@ metadata:
   name: postgres-flight-ops
   namespace: aisafe
 spec:
-  selector:
-    app: postgres-flight-ops
+  selector: { app: postgres-flight-ops }
   ports:
     - name: postgres
       port: 5432
-      targetPort: 5432
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -158,38 +150,38 @@ spec:
   serviceName: postgres-flight-ops
   replicas: 1
   selector:
-    matchLabels:
-      app: postgres-flight-ops
+    matchLabels: { app: postgres-flight-ops }
   template:
     metadata:
-      labels:
-        app: postgres-flight-ops
+      labels: { app: postgres-flight-ops }
     spec:
       containers:
         - name: postgres
-          image: postgres:17-alpine
+          image: postgres:18-alpine
+          args: [-c, shared_buffers=32MB, -c, max_connections=30]
           ports:
             - containerPort: 5432
           env:
             - name: POSTGRES_DB
-              value: flightops
+              value: sagas
             - name: POSTGRES_USER
-              value: flight_ops
+              value: flight-ops
             - name: POSTGRES_PASSWORD
               valueFrom: { secretKeyRef: { name: aisafe-postgres, key: flight-ops-password } }
+          # PostgreSQL 18 keeps its data under /var/lib/postgresql/18/docker: the volume is its parent
           volumeMounts:
-            - { name: data, mountPath: /var/lib/postgresql/data }
+            - name: data
+              mountPath: /var/lib/postgresql
           resources:
             requests: { memory: 128Mi, cpu: 100m }
-            limits: { memory: 384Mi }
+            limits: { memory: 192Mi }
           readinessProbe:
-            exec: { command: [pg_isready, -U, flight_ops, -d, flightops] }
-            initialDelaySeconds: 5
+            exec: { command: [pg_isready, -U, flight-ops, -d, sagas] }
             periodSeconds: 5
           livenessProbe:
-            exec: { command: [pg_isready, -U, flight_ops, -d, flightops] }
-            initialDelaySeconds: 15
+            exec: { command: [pg_isready, -U, flight-ops, -d, sagas] }
             periodSeconds: 10
+            failureThreshold: 6
   volumeClaimTemplates:
     - metadata:
         name: data

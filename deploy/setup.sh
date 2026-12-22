@@ -297,8 +297,9 @@ stage_app() {
     done
     secret_yaml aisafe aisafe-rabbitmq "${rabbitmq_secrets[@]}" | kube apply -f - > /dev/null
   fi
-  if ! kube -n aisafe get secret aisafe-postgres-aircraft-maintenance > /dev/null 2>&1; then
-    secret_yaml aisafe aisafe-postgres-aircraft-maintenance "password=$(random_secret)" | kube apply -f - > /dev/null
+  if ! kube -n aisafe get secret aisafe-postgres > /dev/null 2>&1; then
+    secret_yaml aisafe aisafe-postgres "aircraft-maintenance-password=$(random_secret)" \
+      "airports-routes-password=$(random_secret)" "flight-ops-password=$(random_secret)" | kube apply -f - > /dev/null
   fi
   # HTTPS on the virtual IPs: a self-signed certificate for all of them, made on a node (its
   # key never leaves the cluster) the first time and again when the virtual IPs change.
@@ -324,9 +325,11 @@ stage_app() {
   kube -n aisafe rollout status statefulset/rabbitmq --timeout=900s
   rabbitmq_users
 
-  log "PostgreSQL of the aircraft event store"
-  kube apply -f - < "$DEPLOY_DIR/manifests/postgres-aircraft-maintenance.yaml" > /dev/null
+  log "PostgreSQL: event store, departure slots and Saga state"
+  kube apply -f - < "$DEPLOY_DIR/manifests/postgres.yaml" > /dev/null
   kube -n aisafe rollout status statefulset/postgres-aircraft-maintenance --timeout=600s
+  kube -n aisafe rollout status statefulset/postgres-airports-routes --timeout=600s
+  kube -n aisafe rollout status statefulset/postgres-flight-ops --timeout=600s
 
   log "Applying the manifests"
   sed -e "s|@VIP_AIRCRAFT_MAINTENANCE@|$VIP_AIRCRAFT_MAINTENANCE|g" -e "s|@VIP_LOGIN@|$VIP_LOGIN|g" \
