@@ -41,3 +41,5 @@ deploy/entry.crt*
 deploy/keycloak/.secrets.env
 deploy/pki/out/
 deploy/compose/.run/
+# Copies of the messages taken from the dead-letter queues by deploy/dead-letters.py
+deploy/.dead-letters/

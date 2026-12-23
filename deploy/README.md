@@ -144,6 +144,32 @@ deploy/secret.sh aisafe-rabbitmq admin-password
 
 `deploy/manifests/failure-test.sh rabbitmq-crash` kills a broker while requests run.
 
+### Dead letters
+
+An event that a replica cannot apply is tried 3 times (again after 1 s and 2 s), then goes to the
+dead-letter queue of its service, `<service>.dead-letter`; so does a command nobody took within 5 s.
+`deploy/dead-letters.py` reads those queues:
+
+```sh
+deploy/dead-letters.py list                      # how many messages each holds (counted every 5 s)
+deploy/dead-letters.py show flight-ops           # each one: event or command, from which queue, why, when
+deploy/dead-letters.py reprocess flight-ops      # the events back to the queue they died in
+deploy/dead-letters.py discard flight-ops        # empty it, once read
+```
+
+It works as it is against compose. Against the cluster, give it the API and the password:
+
+```sh
+RABBIT_API=https://<VIP_RABBITMQ>/api RABBIT_PASSWORD="$(deploy/secret.sh aisafe-rabbitmq admin-password)" \
+  deploy/dead-letters.py show flight-ops
+```
+
+Fix the cause before `reprocess`: an event that fails again is back after its 3 attempts, marked as
+sent back before. Each event goes back only to the replica whose queue it died in, and a read model
+applies an event only when it is newer than what it holds, so one applied twice changes nothing.
+Commands stay in the queue: their sender gave up after 5 s (and compensated, in a Saga), so nobody
+waits for them. Every message taken out is first copied to `deploy/.dead-letters/`.
+
 ## Images of the services
 
 | `IMAGES`         | Where they are built                                                                                | When to use                                                                          |
