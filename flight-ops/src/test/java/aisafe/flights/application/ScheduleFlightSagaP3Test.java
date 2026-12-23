@@ -318,4 +318,31 @@ class ScheduleFlightSagaP3Test {
         order.verify(slots).releaseSlot("42");
         order.verify(state).markCompensated(anyString(), eq("T3 reply lost"));
     }
+
+    @Test
+    void failedT2CompensationLeavesSagaCompensatingForRecoveryRetry() {
+        ScheduledFlightRepository repo = mock(ScheduledFlightRepository.class);
+        FlightsAcrossReplicas across = mock(FlightsAcrossReplicas.class);
+        Fleet fleet = mock(Fleet.class);
+        SagaCompensationPort comp = mock(SagaCompensationPort.class);
+        SagaStatePort state = mock(SagaStatePort.class);
+        SlotReservationPort slots = mock(SlotReservationPort.class);
+
+        when(fleet.findRoute("OPO", "LIS")).thenReturn(Optional.of(activeRoute()));
+        when(fleet.findAircraft("CS-TPA")).thenReturn(Optional.of(availableAircraft()));
+        when(across.findAll()).thenReturn(List.of());
+        when(repo.save(any(ScheduledFlight.class))).thenAnswer(inv -> savedCopy(inv.getArgument(0), 42L));
+        when(slots.reserveSlot("42", "OPO", "LIS", "A320", DEP.toInstant()))
+                .thenReturn(new SlotReservationResult("RESERVED", "42", "OPO", Instant.parse("2026-12-22T10:00:00Z"), 1, null, "Slot 1"));
+        doThrow(new FleetUnavailableException("airports-routes down")).when(slots).releaseSlot("42");
+        doThrow(new aisafe.fleet.domain.AircraftConflictException("R1 limit"))
+                .when(fleet).sendFlightToAircraft(argThat(c -> "SCHEDULED".equals(c.status())));
+
+        ScheduleFlightUseCase useCase = new ScheduleFlightUseCase(repo, across, fleet, comp, state, slots);
+
+        assertThrows(AircraftUnavailableException.class, () -> useCase.execute(sampleRequest()));
+        verify(state, never()).markSlotReleased(anyString());
+        verify(state, never()).markCompensated(anyString(), anyString());
+        verify(state, org.mockito.Mockito.atLeastOnce()).markCompensating(anyString(), eq(SagaStep.COMPENSATE_T2), anyString());
+    }
 }

@@ -232,7 +232,7 @@ public class ScheduleFlightUseCase {
                     if (sagaStatePort != null) {
                         sagaStatePort.markSlotRejected(sagaId, reason);
                     }
-                    compensateT1(sagaId, saved, reason, sagaStartNanos);
+                    compensateT1(sagaId, saved, reason, sagaStartNanos, true, SagaStep.COMPENSATE_T1);
                     throw new RouteConflictException(reason);
                 }
                 if (sagaStatePort != null) {
@@ -240,8 +240,8 @@ public class ScheduleFlightUseCase {
                 }
             } catch (FleetUnavailableException e) {
                 // Outcome is unknown (reply may have been lost after reserving): compensate idempotently.
-                compensateT2(sagaId, flightId, true, e.getMessage());
-                compensateT1(sagaId, saved, e.getMessage(), sagaStartNanos);
+                boolean t2Done = compensateT2(sagaId, flightId, true, e.getMessage());
+                compensateT1(sagaId, saved, e.getMessage(), sagaStartNanos, t2Done, SagaStep.COMPENSATE_T2);
                 throw e;
             }
         }
@@ -271,14 +271,15 @@ public class ScheduleFlightUseCase {
             if (sagaStatePort != null) {
                 sagaStatePort.markAircraftRejected(sagaId, e.getMessage());
             }
-            compensateT2(sagaId, flightId, slotAttempted, e.getMessage());
-            compensateT1(sagaId, saved, e.getMessage(), sagaStartNanos);
+            boolean t2Done = compensateT2(sagaId, flightId, slotAttempted, e.getMessage());
+            compensateT1(sagaId, saved, e.getMessage(), sagaStartNanos, t2Done, SagaStep.COMPENSATE_T2);
             throw new AircraftUnavailableException(aircraftId);
         } catch (FleetUnavailableException e) {
             // Outcome is unknown (reply may have been lost after reserving): compensate T3, T2 and T1.
-            compensateAircraftMaintenance(sagaId, saved, copy, e.getMessage());
-            compensateT2(sagaId, flightId, slotAttempted, e.getMessage());
-            compensateT1(sagaId, saved, e.getMessage(), sagaStartNanos);
+            boolean t3Done = compensateAircraftMaintenance(sagaId, saved, copy, e.getMessage());
+            boolean t2Done = compensateT2(sagaId, flightId, slotAttempted, e.getMessage());
+            SagaStep pending = !t2Done ? SagaStep.COMPENSATE_T2 : SagaStep.COMPENSATE_T3;
+            compensateT1(sagaId, saved, e.getMessage(), sagaStartNanos, t3Done && t2Done, pending);
             throw e;
         }
 
@@ -286,14 +287,16 @@ public class ScheduleFlightUseCase {
         try {
             fleet.sendFlightToRoutes(copy);
         } catch (FleetConflictException e) {
-            compensateAircraftMaintenance(sagaId, saved, copy, e.getMessage());
-            compensateT2(sagaId, flightId, slotAttempted, e.getMessage());
-            compensateT1(sagaId, saved, e.getMessage(), sagaStartNanos);
+            boolean t3Done = compensateAircraftMaintenance(sagaId, saved, copy, e.getMessage());
+            boolean t2Done = compensateT2(sagaId, flightId, slotAttempted, e.getMessage());
+            SagaStep pending = !t2Done ? SagaStep.COMPENSATE_T2 : SagaStep.COMPENSATE_T3;
+            compensateT1(sagaId, saved, e.getMessage(), sagaStartNanos, t3Done && t2Done, pending);
             throw new RouteConflictException("Route " + origin + " -> " + destination + " is unavailable or inactive.");
         } catch (FleetUnavailableException e) {
-            compensateAircraftMaintenance(sagaId, saved, copy, e.getMessage());
-            compensateT2(sagaId, flightId, slotAttempted, e.getMessage());
-            compensateT1(sagaId, saved, e.getMessage(), sagaStartNanos);
+            boolean t3Done = compensateAircraftMaintenance(sagaId, saved, copy, e.getMessage());
+            boolean t2Done = compensateT2(sagaId, flightId, slotAttempted, e.getMessage());
+            SagaStep pending = !t2Done ? SagaStep.COMPENSATE_T2 : SagaStep.COMPENSATE_T3;
+            compensateT1(sagaId, saved, e.getMessage(), sagaStartNanos, t3Done && t2Done, pending);
             throw e;
         }
 
@@ -311,7 +314,8 @@ public class ScheduleFlightUseCase {
         return scheduled;
     }
 
-    private void compensateT1(String sagaId, ScheduledFlight saved, String reason, long sagaStartNanos) {
+    private void compensateT1(String sagaId, ScheduledFlight saved, String reason, long sagaStartNanos,
+                              boolean fullyCompensated, SagaStep pendingStep) {
         if (sagaStatePort != null) {
             sagaStatePort.markCompensating(sagaId, SagaStep.COMPENSATE_T1, reason);
         }
@@ -319,31 +323,45 @@ public class ScheduleFlightUseCase {
             saved.cancel();
             return scheduledFlightRepository.save(saved);
         });
-        if (sagaStatePort != null) {
-            sagaStatePort.markCompensated(sagaId, reason);
-        }
-        if (sagaMetrics != null) {
-            sagaMetrics.recordCompensated(Duration.ofNanos(System.nanoTime() - sagaStartNanos));
+        if (fullyCompensated) {
+            if (sagaStatePort != null) {
+                sagaStatePort.markCompensated(sagaId, reason);
+            }
+            if (sagaMetrics != null) {
+                sagaMetrics.recordCompensated(Duration.ofNanos(System.nanoTime() - sagaStartNanos));
+            }
+        } else {
+            // Keep COMPENSATING so SagaRecoveryService retries the failed T2/T3 compensation.
+            if (sagaStatePort != null) {
+                sagaStatePort.markCompensating(sagaId, pendingStep, reason);
+            }
+            log.warn("SFO Saga {} canceled T1 but remains COMPENSATING at {} so recovery retries releasing external resources",
+                    sagaId, pendingStep);
         }
     }
 
-    private void compensateT2(String sagaId, String flightId, boolean slotAttempted, String reason) {
+    private boolean compensateT2(String sagaId, String flightId, boolean slotAttempted, String reason) {
         if (!slotAttempted || slotReservationPort == null) {
-            return;
+            return true;
         }
         if (sagaStatePort != null) {
             sagaStatePort.markCompensating(sagaId, SagaStep.COMPENSATE_T2, reason);
         }
         try {
             slotReservationPort.releaseSlot(flightId);
+            if (sagaStatePort != null) {
+                sagaStatePort.markSlotReleased(sagaId);
+            }
+            return true;
         } catch (FleetUnavailableException | RestClientException e) {
-            // SagaRecoveryService retries any Saga still holding a reserved/pending slot
+            // Leave t2_slot_reserved=true and Saga COMPENSATING so SagaRecoveryService retries releaseSlot.
             log.warn("Could not release slot for flight {} immediately during compensation of Saga {}: {}",
                     flightId, sagaId, e.getMessage());
+            return false;
         }
     }
 
-    private void compensateAircraftMaintenance(String sagaId, ScheduledFlight saved, FlightCopy copy, String reason) {
+    private boolean compensateAircraftMaintenance(String sagaId, ScheduledFlight saved, FlightCopy copy, String reason) {
         if (sagaStatePort != null) {
             sagaStatePort.markCompensating(sagaId, SagaStep.COMPENSATE_T3, reason);
         }
@@ -360,8 +378,13 @@ public class ScheduleFlightUseCase {
         );
         try {
             fleet.sendFlightToAircraft(canceledCopy);
+            if (sagaStatePort != null) {
+                sagaStatePort.markAircraftReleased(sagaId);
+            }
+            return true;
         } catch (FleetUnavailableException | RestClientException e) {
             sagaCompensationPort.recordFailedCompensation(canceledCopy, "AIRCRAFT", e.getMessage());
+            return false;
         }
     }
 
