@@ -6,29 +6,35 @@ import aisafe.aircrafts.domain.*;
 import aisafe.shared.application.UseCase;
 import aisafe.shared.domain.ConcurrencyException;
 
+import java.util.List;
+
 /**
  * Use case for updating the details of an existing aircraft in the system.
  */
 @UseCase
 public class UpdateAircraftUseCase {
 
-    private final AircraftRepository aircraftRepository;
+    private final AircraftEventStore eventStore;
     private final AircraftModelRepository aircraftModelRepository;
 
-    public UpdateAircraftUseCase(AircraftRepository aircraftRepository, AircraftModelRepository aircraftModelRepository) {
-        this.aircraftRepository = aircraftRepository;
+    public UpdateAircraftUseCase(AircraftEventStore eventStore, AircraftModelRepository aircraftModelRepository) {
+        this.eventStore = eventStore;
         this.aircraftModelRepository = aircraftModelRepository;
     }
 
     public AircraftResponse execute(RegistrationNumber registration, UpdateAircraftRequest request, Long clientVersion) {
 
-        Aircraft aircraft = aircraftRepository.findByRegistrationNumber(registration)
-                .orElseThrow(() -> new AircraftNotFoundException("Aircraft with registration " + registration.getNumber() + " not found."));
-
-        Long currentVersion = aircraftRepository.findVersionFor(registration);
-        if (currentVersion != null && !currentVersion.equals(clientVersion)) {
+        AircraftStream stream = eventStore.load(registration);
+        if (!stream.exists()) {
+            throw new AircraftNotFoundException("Aircraft with registration " + registration.getNumber() + " not found.");
+        }
+        // The ETag is the stream's version; the append below checks it again in the event store
+        if (!Long.valueOf(stream.version()).equals(clientVersion)) {
             throw new ConcurrencyException("The aircraft has been updated by another user. Please refresh and try again.");
         }
+        AircraftState current = stream.state();
+        Aircraft aircraft = current.toAircraft(aircraftModelRepository.findByModelName(current.modelName())
+                .orElseThrow(() -> new AircraftModelNotFoundException("Aircraft model '" + current.modelName() + "' not found.")));
 
         AircraftModel targetModel = aircraft.getModel();
         if (request.modelName() != null && !request.modelName().isBlank()) {
@@ -53,9 +59,9 @@ public class UpdateAircraftUseCase {
                 targetStatus
         );
 
-        aircraftRepository.save(aircraft);
-
-        Long newVersion = aircraftRepository.findVersionFor(registration);
+        List<AircraftEvent> changes = current.changesTo(aircraft);
+        long newVersion = changes.isEmpty() ? stream.version()
+                : eventStore.append(registration, stream.version(), changes).version();
 
         return AircraftResponse.from(aircraft, newVersion);
     }

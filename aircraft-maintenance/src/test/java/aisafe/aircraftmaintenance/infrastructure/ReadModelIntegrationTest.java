@@ -2,6 +2,9 @@ package aisafe.aircraftmaintenance.infrastructure;
 
 import aisafe.aircrafts.application.AircraftAcrossReplicas;
 import aisafe.aircrafts.domain.Aircraft;
+import aisafe.aircrafts.domain.AircraftEvent;
+import aisafe.aircrafts.domain.AircraftEventStore;
+import aisafe.aircrafts.domain.AircraftStream;
 import aisafe.aircrafts.domain.AircraftModel;
 import aisafe.aircrafts.domain.AircraftModelImage;
 import aisafe.aircrafts.domain.AircraftModelRepository;
@@ -47,12 +50,14 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -79,6 +84,7 @@ class ReadModelIntegrationTest {
     private final RabbitOperations operations = mock(RabbitOperations.class);
 
     @Autowired private AircraftRepository aircraftRepository;
+    @Autowired private AircraftEventStore aircraftEvents;
     @Autowired private AircraftModelRepository modelRepository;
     @Autowired private FlightCopyRepository flightCopyRepository;
     @Autowired private AircraftAcrossReplicas aircraft;
@@ -102,8 +108,12 @@ class ReadModelIntegrationTest {
     @AfterEach
     void tearDown() {
         inTransaction(() -> {
-            for (String registration : List.of("CS-RMA")) {
-                aircraftRepository.findByRegistrationNumber(new RegistrationNumber(registration)).ifPresent(aircraftRepository::delete);
+            for (String registration : List.of("CS-RMA", "CS-RMB")) {
+                RegistrationNumber number = new RegistrationNumber(registration);
+                AircraftStream stream = aircraftEvents.load(number);
+                if (stream.exists()) {
+                    aircraftEvents.append(number, stream.version(), List.of(new AircraftEvent.AircraftRemoved()));
+                }
             }
             modelRepository.findByModelName("RM Model").ifPresent(modelRepository::delete);
             flightCopyRepository.findById("rm-1").ifPresent(flightCopyRepository::delete);
@@ -123,8 +133,30 @@ class ReadModelIntegrationTest {
         return message.getValue();
     }
 
-    private AircraftModel a320() {
-        return modelRepository.findByModelName("Airbus A320neo").orElseThrow();
+    /**
+     * The last event of one aircraft: they are published from the event store every half second,
+     * after those of the other aircraft already there (the sample data).
+     */
+    private Message lastEventOf(String routingKey, String registration) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 5_000;
+        while (true) {
+            ArgumentCaptor<Message> message = ArgumentCaptor.forClass(Message.class);
+            verify(operations, atLeast(0)).send(eq("aircraft-maintenance.events"), eq(routingKey), message.capture());
+            Optional<Message> found = message.getAllValues().stream()
+                    .filter(m -> registration.equals(objectMapper.readTree(m.getBody()).get("key").asString()))
+                    .reduce((first, second) -> second);
+            if (found.isPresent()) {
+                return found.get();
+            }
+            assertTrue(System.currentTimeMillis() < deadline, routingKey + " of " + registration + " not published");
+            Thread.sleep(100);
+        }
+    }
+
+    /** As the use cases write: the next event of the aircraft's stream. */
+    private void append(String registration, AircraftEvent event) {
+        RegistrationNumber number = new RegistrationNumber(registration);
+        aircraftEvents.append(number, aircraftEvents.load(number).version(), List.of(event));
     }
 
     private AircraftStatus statusOf(String registration) {
@@ -140,33 +172,30 @@ class ReadModelIntegrationTest {
     }
 
     @Test
-    void ensureAircraftEventsReachTheFleet() {
-        inTransaction(() -> aircraftRepository.save(new Aircraft(AircraftStatus.AVAILABLE, LocalDate.of(2022, 1, 1), a320(),
-                new RegistrationNumber("CS-RMA"), 150, 5000.0, List.of())));
-        listener.onEvent(lastEvent("aircraft.created"));
+    void ensureAircraftEventsReachTheFleet() throws InterruptedException {
+        append("CS-RMA", new AircraftEvent.AircraftRegistered("Airbus A320neo", LocalDate.of(2022, 1, 1),
+                AircraftStatus.AVAILABLE, 150, 5000.0, List.of()));
+        listener.onEvent(lastEventOf("aircraft.created", "CS-RMA"));
 
         assertEquals(AircraftStatus.AVAILABLE, statusOf("CS-RMA"));
 
-        inTransaction(() -> {
-            Aircraft stored = aircraftRepository.findByRegistrationNumber(new RegistrationNumber("CS-RMA")).orElseThrow();
-            aircraftRepository.save(new Aircraft(AircraftStatus.UNDER_MAINTENANCE, stored.getManufacturingDate(),
-                    a320(), stored.getRegistrationNumber(), stored.getSeatCapacity(), stored.getRange(), stored.getFeatures()));
-        });
-        listener.onEvent(lastEvent("aircraft.updated"));
+        append("CS-RMA", new AircraftEvent.AircraftStatusChanged(AircraftStatus.UNDER_MAINTENANCE));
+        listener.onEvent(lastEventOf("aircraft.updated", "CS-RMA"));
         assertEquals(AircraftStatus.UNDER_MAINTENANCE, statusOf("CS-RMA"));
 
-        inTransaction(() -> aircraftRepository.delete(aircraftRepository.findByRegistrationNumber(new RegistrationNumber("CS-RMA")).orElseThrow()));
-        listener.onEvent(lastEvent("aircraft.deleted"));
+        append("CS-RMA", new AircraftEvent.AircraftRemoved());
+        listener.onEvent(lastEventOf("aircraft.deleted", "CS-RMA"));
         assertTrue(aircraft.findAll().stream().noneMatch(a -> a.getRegistrationNumber().getNumber().equals("CS-RMA")));
     }
 
     @Test
-    void ensureAircraftEventCarriesWhatTheOtherServicesNeed() {
-        inTransaction(() -> aircraftRepository.save(new Aircraft(AircraftStatus.AVAILABLE, LocalDate.of(2022, 1, 1), a320(),
-                new RegistrationNumber("CS-RMA"), 150, 5000.0, List.of("WiFi"))));
+    void ensureAircraftEventCarriesWhatTheOtherServicesNeed() throws InterruptedException {
+        append("CS-RMB", new AircraftEvent.AircraftRegistered("Airbus A320neo", LocalDate.of(2022, 1, 1),
+                AircraftStatus.AVAILABLE, 150, 5000.0, List.of("WiFi")));
 
-        JsonNode event = objectMapper.readTree(new String(lastEvent("aircraft.created").getBody(), StandardCharsets.UTF_8));
-        assertEquals("CS-RMA", event.get("key").asString());
+        JsonNode event = objectMapper.readTree(new String(lastEventOf("aircraft.created", "CS-RMB").getBody(), StandardCharsets.UTF_8));
+        assertEquals("CS-RMB", event.get("key").asString());
+        assertEquals(1, event.get("version").asInt());
         assertEquals("AVAILABLE", event.get("status").asString());
         JsonNode data = event.get("data");
         assertEquals("Airbus A320neo", data.get("modelName").asString());

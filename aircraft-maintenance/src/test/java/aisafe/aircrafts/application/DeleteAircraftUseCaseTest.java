@@ -13,6 +13,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
+import aisafe.aircrafts.domain.AircraftEvent.AircraftRemoved;
+import aisafe.aircrafts.domain.AircraftState;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -31,8 +34,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class DeleteAircraftUseCaseTest {
 
-    @Mock
-    private AircraftRepository aircraftRepository;
+    @Spy
+    private InMemoryAircraftEventStore eventStore = new InMemoryAircraftEventStore();
 
     @Mock
     private MaintenanceRecordsAcrossReplicas records;
@@ -51,6 +54,7 @@ class DeleteAircraftUseCaseTest {
         registrationNumber = new RegistrationNumber("CS-TPA");
         AircraftModel model = new AircraftModel("A320", Manufacturer.AIRBUS, 26730.0, 6150.0, 833.0, null, 180);
         aircraft = new Aircraft(AircraftStatus.AVAILABLE, LocalDate.of(2020, 1, 1), model, registrationNumber, 150, 5000.0, List.of());
+        eventStore.append(registrationNumber, 0, List.of(AircraftState.registered(aircraft)));
     }
 
     private static FlightCopy flightOf(String registration) {
@@ -69,38 +73,33 @@ class DeleteAircraftUseCaseTest {
 
     @Test
     void ensureAircraftIsDeletedSuccessfully() {
-        when(aircraftRepository.findByRegistrationNumber(registrationNumber)).thenReturn(Optional.of(aircraft));
         when(flights.findAll()).thenReturn(List.of(flightOf("CS-TPB")));
         when(records.findAll()).thenReturn(List.of(recordOf("CS-TPB")));
 
         assertDoesNotThrow(() -> deleteAircraftUseCase.execute(registrationNumber));
-        verify(aircraftRepository, times(1)).delete(aircraft);
+        assertEquals(new AircraftRemoved(), eventStore.eventsOf(registrationNumber).getLast());
+        assertFalse(eventStore.load(registrationNumber).exists());
     }
 
     @Test
     void ensureExceptionWhenAircraftNotFound() {
-        when(aircraftRepository.findByRegistrationNumber(registrationNumber)).thenReturn(Optional.empty());
-
-        assertThrows(AircraftNotFoundException.class, () -> deleteAircraftUseCase.execute(registrationNumber));
-        verify(aircraftRepository, never()).delete(any());
+        assertThrows(AircraftNotFoundException.class, () -> deleteAircraftUseCase.execute(new RegistrationNumber("CS-TPZ")));
     }
 
     @Test
     void ensureExceptionWhenAircraftInUseByFlights() {
-        when(aircraftRepository.findByRegistrationNumber(registrationNumber)).thenReturn(Optional.of(aircraft));
         when(flights.findAll()).thenReturn(List.of(flightOf("CS-TPA")));
 
         assertThrows(ResourceInUseException.class, () -> deleteAircraftUseCase.execute(registrationNumber));
-        verify(aircraftRepository, never()).delete(any());
+        assertEquals(1, eventStore.eventsOf(registrationNumber).size());
     }
 
     @Test
     void ensureExceptionWhenAircraftInUseByMaintenance() {
-        when(aircraftRepository.findByRegistrationNumber(registrationNumber)).thenReturn(Optional.of(aircraft));
         when(flights.findAll()).thenReturn(List.of());
         when(records.findAll()).thenReturn(List.of(recordOf("CS-TPA")));
 
         assertThrows(ResourceInUseException.class, () -> deleteAircraftUseCase.execute(registrationNumber));
-        verify(aircraftRepository, never()).delete(any());
+        assertEquals(1, eventStore.eventsOf(registrationNumber).size());
     }
 }
