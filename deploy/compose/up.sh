@@ -45,6 +45,13 @@ if [ "${1:-}" != --no-build ]; then
   compose build aircraft-maintenance-0 airports-routes-0 flight-ops-0
 fi
 
+# Always a new environment: the replicas keep their data in memory (H2), so the shared PostgreSQL
+# stores of a previous run would outlive it, and flight ids would be given again to new flights
+# while the aircraft's stream still holds the decisions on the old ones
+if [ -n "$(compose ps -aq)" ]; then
+  echo "Removing the previous environment"
+  compose down -v > /dev/null
+fi
 compose up -d keycloak rabbitmq postgres-aircraft-maintenance postgres-airports-routes postgres-flight-ops
 echo "Waiting for RabbitMQ and Keycloak"
 # As the user rabbitmq: as root, a first call before the broker is up would create its cookie as root
