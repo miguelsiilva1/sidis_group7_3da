@@ -2,15 +2,14 @@
   "info": {
     "_postman_id": "a3f0c7d1-2026-4a30-9007-aisafe-saga",
     "name": "AISafe Assignment 3 - SFO Saga (Group 7)",
-    "description": "Covers the orchestrated Schedule Flight Operation (SFO) Saga: success (API v3 / A3), v2 deprecation headers, overlap isolation, T2 departure-slot compensation, variant R1 (max 4 flight operations per aircraft per UTC day — depends on Diogo's T3 R1 check in aircraft-maintenance), and Prometheus Saga/CircuitBreaker metrics.",
+    "description": "Covers the orchestrated Schedule Flight Operation (SFO) Saga: success (API v3 / A3), v2 RFC 9745 Deprecation & Sunset headers, BACKOFFICE_OPERATOR check on /api/v2/flights/import, overlap isolation, C2 unknown-route pre-check, and variant R1 (max 4 flight operations per aircraft per UTC day — depends on Diogo's T3 R1 check in aircraft-maintenance). Prometheus metrics on internal port :9090 are checked separately (e.g., via port-forward to /actuator/prometheus).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     { "key": "saga_day", "value": "2027-03-15" },
     { "key": "saga_aircraft", "value": "CS-TKA" },
     { "key": "saga_origin", "value": "OPO" },
-    { "key": "saga_dest", "value": "LIS" },
-    { "key": "flight_ops_mgmt", "value": "http://localhost:9090" }
+    { "key": "saga_dest", "value": "LIS" }
   ],
   "item": [
     {
@@ -93,7 +92,7 @@
               "script": {
                 "exec": [
                   "pm.test('OK (200)', () => pm.response.to.have.status(200));",
-                  "pm.test('v2 carries Deprecation header', () => pm.expect(pm.response.headers.get('Deprecation')).to.eql('true'));",
+                  "pm.test('v2 carries RFC 9745 Deprecation date header', () => pm.expect(pm.response.headers.get('Deprecation')).to.match(/^@\\d+$/));",
                   "pm.test('v2 carries Sunset header', () => pm.expect(pm.response.headers.get('Sunset')).to.be.a('string').and.not.empty);",
                   "pm.test('v2 keeps string status', () => {",
                   "  const list = pm.response.json()._embedded.flightResponseList;",
@@ -163,13 +162,13 @@
           }
         },
         {
-          "name": "Inactive/unknown route triggers T1 compensation - Expect 404 or 409",
+          "name": "Unknown route rejected before T1 (C2 pre-check) - Expect 404",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Rejected (404 or 409)', () => pm.expect([404, 409]).to.include(pm.response.code));"
+                  "pm.test('Not found (404)', () => pm.response.to.have.status(404));"
                 ],
                 "type": "text/javascript"
               }
@@ -289,37 +288,6 @@
               "raw": "{\n  \"aircraftId\": \"{{saga_aircraft}}\",\n  \"originIataCode\": \"{{saga_origin}}\",\n  \"destinationIataCode\": \"{{saga_dest}}\",\n  \"departureDateTime\": \"{{saga_day}}T19:00:00Z\",\n  \"arrivalDateTime\": \"{{saga_day}}T20:00:00Z\"\n}"
             },
             "url": "https://{{fo_vip}}/api/v3/flights"
-          }
-        }
-      ]
-    },
-    {
-      "name": "4. Observability Metrics (optional — requires port-forward to :9090)",
-      "item": [
-        {
-          "name": "Prometheus metrics on flight-ops management port",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('OK (200)', () => pm.response.to.have.status(200));",
-                  "const text = pm.response.text();",
-                  "pm.test('Exposes Saga counters', () => {",
-                  "  pm.expect(text).to.include('aisafe_saga_started_total');",
-                  "  pm.expect(text).to.include('aisafe_saga_finished_total');",
-                  "});",
-                  "pm.test('Exposes Resilience4j circuit breaker state', () => {",
-                  "  pm.expect(text).to.include('resilience4j_circuitbreaker_state');",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "url": "{{flight_ops_mgmt}}/actuator/prometheus"
           }
         }
       ]

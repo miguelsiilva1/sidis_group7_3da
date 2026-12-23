@@ -152,7 +152,7 @@
                 "description": "Indicates the endpoint is deprecated (RFC 9745)",
                 "schema": {
                   "type": "string",
-                  "example": "true"
+                  "example": "@1797984000"
                 }
               },
               "Sunset": {
@@ -185,7 +185,7 @@
                 "description": "Indicates the endpoint is deprecated (RFC 9745)",
                 "schema": {
                   "type": "string",
-                  "example": "true"
+                  "example": "@1797984000"
                 }
               },
               "Sunset": {
@@ -218,7 +218,7 @@
                 "description": "Indicates the endpoint is deprecated (RFC 9745)",
                 "schema": {
                   "type": "string",
-                  "example": "true"
+                  "example": "@1797984000"
                 }
               },
               "Sunset": {
@@ -272,7 +272,7 @@
                 "description": "Indicates the endpoint is deprecated (RFC 9745)",
                 "schema": {
                   "type": "string",
-                  "example": "true"
+                  "example": "@1797984000"
                 }
               },
               "Sunset": {
@@ -305,7 +305,7 @@
                 "description": "Indicates the endpoint is deprecated (RFC 9745)",
                 "schema": {
                   "type": "string",
-                  "example": "true"
+                  "example": "@1797984000"
                 }
               },
               "Sunset": {
@@ -338,7 +338,7 @@
                 "description": "Indicates the endpoint is deprecated (RFC 9745)",
                 "schema": {
                   "type": "string",
-                  "example": "true"
+                  "example": "@1797984000"
                 }
               },
               "Sunset": {
@@ -371,7 +371,7 @@
                 "description": "Indicates the endpoint is deprecated (RFC 9745)",
                 "schema": {
                   "type": "string",
-                  "example": "true"
+                  "example": "@1797984000"
                 }
               },
               "Sunset": {
@@ -580,7 +580,7 @@
                 "description": "Indicates the endpoint is deprecated (RFC 9745)",
                 "schema": {
                   "type": "string",
-                  "example": "true"
+                  "example": "@1797984000"
                 }
               },
               "Sunset": {
@@ -613,7 +613,7 @@
                 "description": "Indicates the endpoint is deprecated (RFC 9745)",
                 "schema": {
                   "type": "string",
-                  "example": "true"
+                  "example": "@1797984000"
                 }
               },
               "Sunset": {
@@ -646,7 +646,7 @@
                 "description": "Indicates the endpoint is deprecated (RFC 9745)",
                 "schema": {
                   "type": "string",
-                  "example": "true"
+                  "example": "@1797984000"
                 }
               },
               "Sunset": {
@@ -700,7 +700,7 @@
                 "description": "Indicates the endpoint is deprecated (RFC 9745)",
                 "schema": {
                   "type": "string",
-                  "example": "true"
+                  "example": "@1797984000"
                 }
               },
               "Sunset": {
@@ -733,7 +733,7 @@
                 "description": "Indicates the endpoint is deprecated (RFC 9745)",
                 "schema": {
                   "type": "string",
-                  "example": "true"
+                  "example": "@1797984000"
                 }
               },
               "Sunset": {
@@ -766,7 +766,7 @@
                 "description": "Indicates the endpoint is deprecated (RFC 9745)",
                 "schema": {
                   "type": "string",
-                  "example": "true"
+                  "example": "@1797984000"
                 }
               },
               "Sunset": {
@@ -799,7 +799,7 @@
                 "description": "Indicates the endpoint is deprecated (RFC 9745)",
                 "schema": {
                   "type": "string",
-                  "example": "true"
+                  "example": "@1797984000"
                 }
               },
               "Sunset": {

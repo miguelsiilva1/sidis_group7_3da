@@ -55,7 +55,7 @@ export default function (data) {
   const v2Res = http.get(`${foUrl}/api/v2/flights?aircraftId=${aircraftId}`, { headers });
   check(v2Res, {
     'flight-ops v2 status 200': (r) => r.status === 200,
-    'flight-ops v2 has Deprecation header': (r) => r.headers['Deprecation'] === 'true',
+    'flight-ops v2 has RFC 9745 Deprecation header': (r) => /^@\d+$/.test(r.headers['Deprecation'] || ''),
     'flight-ops v2 has Sunset header': (r) => Boolean(r.headers['Sunset']),
   });
 
