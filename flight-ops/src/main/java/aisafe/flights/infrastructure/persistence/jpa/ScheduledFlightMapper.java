@@ -21,7 +21,8 @@ public class ScheduledFlightMapper {
             new IataCode(entity.getOriginIataCode()),
             new IataCode(entity.getDestinationIataCode()),
             new RegistrationNumber(entity.getAircraftRegistration()),
-            entity.getVersion()
+            entity.getVersion(),
+            entity.getStatusChangedAt()
         );
     }
 }

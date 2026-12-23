@@ -10,7 +10,7 @@ Version 2 (`/api/flights` and alias `/api/v2/flights`) remains available during 
 period, carrying standard deprecation headers on every response:
 
 ```http
-Deprecation: true
+Deprecation: @1797984000
 Sunset: Wed, 30 Jun 2027 23:59:59 GMT
 Link: </api/v3/flights>; rel="successor-version"
 ```

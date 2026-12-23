@@ -2,12 +2,14 @@ package aisafe.flights.domain;
 
 import java.time.OffsetDateTime;
 import java.time.Duration;
+import java.time.ZoneOffset;
 
 public class ScheduledFlight {
     private Long id;
     private OffsetDateTime departureDateTime;
     private OffsetDateTime arrivalDateTime;
     private FlightStatus status;
+    private OffsetDateTime statusChangedAt;
     private IataCode originCode;
     private IataCode destinationCode;
     private RegistrationNumber aircraftRegistrationNumber;
@@ -40,6 +42,7 @@ public class ScheduledFlight {
         this.departureDateTime = departureDateTime;
         this.arrivalDateTime = arrivalDateTime;
         this.status = status;
+        this.statusChangedAt = OffsetDateTime.now(ZoneOffset.UTC);
         this.originCode = originCode;
         this.destinationCode = destinationCode;
         this.aircraftRegistrationNumber = aircraftRegistrationNumber;
@@ -55,8 +58,17 @@ public class ScheduledFlight {
     public ScheduledFlight(Long id, OffsetDateTime departureDateTime, OffsetDateTime arrivalDateTime,
                            FlightStatus status, IataCode originCode, IataCode destinationCode,
                            RegistrationNumber aircraftRegistrationNumber, Long version) {
-        this(id, departureDateTime, arrivalDateTime, status, originCode, destinationCode, aircraftRegistrationNumber);
+        this(departureDateTime, arrivalDateTime, status, originCode, destinationCode, aircraftRegistrationNumber);
+        this.id = id;
         this.version = version;
+    }
+
+    public ScheduledFlight(Long id, OffsetDateTime departureDateTime, OffsetDateTime arrivalDateTime,
+                           FlightStatus status, IataCode originCode, IataCode destinationCode,
+                           RegistrationNumber aircraftRegistrationNumber, Long version,
+                           OffsetDateTime statusChangedAt) {
+        this(id, departureDateTime, arrivalDateTime, status, originCode, destinationCode, aircraftRegistrationNumber, version);
+        this.statusChangedAt = statusChangedAt != null ? statusChangedAt : this.statusChangedAt;
     }
 
     public Long getId() { return id; }
@@ -64,6 +76,7 @@ public class ScheduledFlight {
     public OffsetDateTime getDepartureDateTime() { return departureDateTime; }
     public OffsetDateTime getArrivalDateTime() { return arrivalDateTime; }
     public FlightStatus getStatus() { return status; }
+    public OffsetDateTime getStatusChangedAt() { return statusChangedAt; }
     public IataCode getOriginCode() { return originCode; }
     public IataCode getDestinationCode() { return destinationCode; }
     public RegistrationNumber getAircraftRegistrationNumber() { return aircraftRegistrationNumber; }
@@ -71,10 +84,12 @@ public class ScheduledFlight {
 
     public void markScheduled() {
         this.status = FlightStatus.SCHEDULED;
+        this.statusChangedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
     public void cancel() {
         this.status = FlightStatus.CANCELED;
+        this.statusChangedAt = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
     public Duration getDuration() {

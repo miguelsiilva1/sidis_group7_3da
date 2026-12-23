@@ -11,6 +11,7 @@ import aisafe.fleet.domain.RouteInfo;
 import aisafe.fleet.domain.RouteNotFoundException;
 import aisafe.flights.application.SlotReservationPort.SlotReservationResult;
 import aisafe.flights.application.dtos.FlightResponse;
+import aisafe.flights.application.dtos.FlightV3Response;
 import aisafe.flights.application.dtos.ScheduleFlightRequest;
 import aisafe.flights.domain.AircraftIncompatibilityException;
 import aisafe.flights.domain.AircraftUnavailableException;
@@ -119,13 +120,26 @@ public class ScheduleFlightUseCase {
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public FlightResponse execute(ScheduleFlightRequest request) {
+        return FlightResponse.from(executeDomain(request));
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public FlightV3Response executeV3(ScheduleFlightRequest request) {
+        ScheduledFlight scheduled = executeDomain(request);
+        String reason = (sagaStatePort != null && scheduled.getId() != null)
+                ? sagaStatePort.findLastErrorByFlightId(String.valueOf(scheduled.getId())).orElse(null)
+                : null;
+        return FlightV3Response.from(scheduled, reason);
+    }
+
+    private ScheduledFlight executeDomain(ScheduleFlightRequest request) {
         String sagaId = UUID.randomUUID().toString();
         try (MDC.MDCCloseable ignored = MDC.putCloseable("sagaId", sagaId)) {
             return runSaga(sagaId, request);
         }
     }
 
-    private FlightResponse runSaga(String sagaId, ScheduleFlightRequest request) {
+    private ScheduledFlight runSaga(String sagaId, ScheduleFlightRequest request) {
         String aircraftId = request.aircraftId().trim().toUpperCase();
         String origin = request.originIataCode().trim().toUpperCase();
         String destination = request.destinationIataCode().trim().toUpperCase();
@@ -294,7 +308,7 @@ public class ScheduleFlightUseCase {
         if (sagaMetrics != null) {
             sagaMetrics.recordCompleted(Duration.ofNanos(System.nanoTime() - sagaStartNanos));
         }
-        return FlightResponse.from(scheduled);
+        return scheduled;
     }
 
     private void compensateT1(String sagaId, ScheduledFlight saved, String reason, long sagaStartNanos) {

@@ -5,6 +5,8 @@ import aisafe.flights.application.ImportFlightsUseCase;
 import aisafe.flights.application.ScheduleFlightUseCase;
 import aisafe.flights.application.ViewScheduledFlightsByAircraftUseCase;
 import aisafe.flights.application.dtos.FlightResponse;
+import aisafe.flights.application.dtos.FlightStatusV3;
+import aisafe.flights.application.dtos.FlightV3Response;
 import aisafe.flights.domain.FlightStatus;
 import aisafe.shared.infrastructure.peers.PeerClient;
 import aisafe.shared.infrastructure.security.JwtAuthenticationFilter;
@@ -54,6 +56,8 @@ class FlightV3ControllerTest {
     @MockitoBean
     private PeerClient peerClient;
 
+    private static final OffsetDateTime CHANGED_AT = OffsetDateTime.parse("2026-12-22T09:15:30Z");
+
     private static FlightResponse sampleFlight(FlightStatus status) {
         return new FlightResponse(1L, "CS-TPA", "OPO", "LIS",
                 OffsetDateTime.parse("2026-12-22T10:00:00Z"),
@@ -61,40 +65,48 @@ class FlightV3ControllerTest {
                 status);
     }
 
+    private static FlightV3Response sampleV3Flight(FlightStatus status, String sagaReason) {
+        return new FlightV3Response(1L, "CS-TPA", "OPO", "LIS",
+                OffsetDateTime.parse("2026-12-22T10:00:00Z"),
+                OffsetDateTime.parse("2026-12-22T12:00:00Z"),
+                FlightStatusV3.from(status, CHANGED_AT, sagaReason));
+    }
+
     @Test
     @WithMockUser(roles = "FLIGHT_PLANNER")
-    void v3PostReturnsStatusObjectWithRenamedCode() throws Exception {
-        when(scheduleFlight.execute(any())).thenReturn(sampleFlight(FlightStatus.SCHEDULED));
+    void v3PostReturnsStatusObjectWithRenamedCodeAndPersistedTimestamp() throws Exception {
+        when(scheduleFlight.executeV3(any())).thenReturn(sampleV3Flight(FlightStatus.SCHEDULED, null));
 
         mockMvc.perform(post("/api/v3/flights").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isCreated())
                 .andExpect(header().doesNotExist(FlightController.DEPRECATION_HEADER))
                 .andExpect(jsonPath("$.status.code").value("CONFIRMED"))
                 .andExpect(jsonPath("$.status.reason").isNotEmpty())
-                .andExpect(jsonPath("$.status.changedAt").isNotEmpty());
+                .andExpect(jsonPath("$.status.changedAt").value("2026-12-22T09:15:30Z"));
     }
 
     @Test
     @WithMockUser(roles = "AUDITOR")
-    void v3GetReturnsStatusObjectForAuditor() throws Exception {
-        when(viewScheduledFlightsByAircraft.execute("CS-TPA")).thenReturn(List.of(sampleFlight(FlightStatus.PENDING)));
+    void v3GetReturnsStatusObjectWithSagaLastErrorWhenPresent() throws Exception {
+        when(viewScheduledFlightsByAircraft.executeV3("CS-TPA"))
+                .thenReturn(List.of(sampleV3Flight(FlightStatus.CANCELED, "NO_SLOT_AVAILABLE")));
 
         mockMvc.perform(get("/api/v3/flights?aircraftId=CS-TPA"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$._embedded.flightV3ResponseList[0].status.code").value("AWAITING_CONFIRMATION"))
-                .andExpect(jsonPath("$._embedded.flightV3ResponseList[0].status.reason").isNotEmpty())
-                .andExpect(jsonPath("$._embedded.flightV3ResponseList[0].status.changedAt").isNotEmpty());
+                .andExpect(jsonPath("$._embedded.flightV3ResponseList[0].status.code").value("ABORTED"))
+                .andExpect(jsonPath("$._embedded.flightV3ResponseList[0].status.reason").value("NO_SLOT_AVAILABLE"))
+                .andExpect(jsonPath("$._embedded.flightV3ResponseList[0].status.changedAt").value("2026-12-22T09:15:30Z"));
     }
 
     @Test
     @WithMockUser(roles = "AUDITOR")
-    void v2EndpointsRemainAvailableWithDeprecationAndSunsetHeaders() throws Exception {
+    void v2EndpointsRemainAvailableWithRfc9745DeprecationAndSunsetHeaders() throws Exception {
         when(viewScheduledFlightsByAircraft.execute("CS-TPA")).thenReturn(List.of(sampleFlight(FlightStatus.SCHEDULED)));
 
         for (String path : new String[]{"/api/flights?aircraftId=CS-TPA", "/api/v2/flights?aircraftId=CS-TPA"}) {
             mockMvc.perform(get(path))
                     .andExpect(status().isOk())
-                    .andExpect(header().string(FlightController.DEPRECATION_HEADER, "true"))
+                    .andExpect(header().string(FlightController.DEPRECATION_HEADER, FlightController.DEPRECATION_DATE))
                     .andExpect(header().string(FlightController.SUNSET_HEADER, FlightController.SUNSET_DATE))
                     .andExpect(header().string("Link", FlightController.SUCCESSOR_LINK))
                     .andExpect(jsonPath("$._embedded.flightResponseList[0].status").value("SCHEDULED"));

@@ -75,6 +75,8 @@ class FlightOpsRolesSecurityTest {
     void flightPlannerCannotReadBackofficeUtilizationReport() throws Exception {
         mockMvc.perform(get("/api/flights/reports/utilization"))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v2/flights/import"))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -90,6 +92,8 @@ class FlightOpsRolesSecurityTest {
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/flights").contentType(MediaType.APPLICATION_JSON).content(SCHEDULE_BODY))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v2/flights/import"))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -101,6 +105,20 @@ class FlightOpsRolesSecurityTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/flights/reports/utilization"))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v2/flights/import"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(roles = "BACKOFFICE_OPERATOR")
+    void backofficeOperatorIsAuthorizedOnV2Import() throws Exception {
+        aisafe.shared.application.dtos.BulkImportResult<String> result = new aisafe.shared.application.dtos.BulkImportResult<>();
+        result.addSuccess("ok");
+        when(importFlightsUseCase.execute(any())).thenReturn(result);
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v2/flights/import")
+                        .file(new org.springframework.mock.web.MockMultipartFile("file", "flights.csv", "text/csv", "a,b\n".getBytes())))
+                .andExpect(status().isCreated());
     }
 
     private static FlightResponse sampleFlight() {

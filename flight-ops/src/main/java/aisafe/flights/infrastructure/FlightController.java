@@ -28,13 +28,15 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 public class FlightController {
 
     public static final String DEPRECATION_HEADER = "Deprecation";
+    /** RFC 9745 structured date (@unix-epoch-seconds) for 2026-12-23T00:00:00Z. */
+    public static final String DEPRECATION_DATE = "@1797984000";
     public static final String SUNSET_HEADER = "Sunset";
     public static final String SUNSET_DATE = "Wed, 30 Jun 2027 23:59:59 GMT";
     public static final String SUCCESSOR_LINK = "</api/v3/flights>; rel=\"successor-version\"";
 
     private static <T> ResponseEntity<T> deprecated(ResponseEntity.BodyBuilder builder, T body) {
         return builder
-                .header(DEPRECATION_HEADER, "true")
+                .header(DEPRECATION_HEADER, DEPRECATION_DATE)
                 .header(SUNSET_HEADER, SUNSET_DATE)
                 .header("Link", SUCCESSOR_LINK)
                 .body(body);

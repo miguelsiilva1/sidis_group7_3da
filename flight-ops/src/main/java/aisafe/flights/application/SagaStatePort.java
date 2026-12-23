@@ -4,6 +4,7 @@ import aisafe.flights.application.SlotReservationPort.SlotReservationResult;
 import aisafe.flights.domain.SagaStep;
 
 import java.time.OffsetDateTime;
+import java.util.Optional;
 
 /**
  * Port for persisting the state of each SFO Saga instance so a restarting replica can resume or
@@ -36,4 +37,9 @@ public interface SagaStatePort {
     void markCompensating(String sagaId, SagaStep step, String reason);
 
     void markCompensated(String sagaId, String reason);
+
+    /** Returns the recorded failure/compensation reason for a flight's latest Saga, if any. */
+    default Optional<String> findLastErrorByFlightId(String flightId) {
+        return Optional.empty();
+    }
 }

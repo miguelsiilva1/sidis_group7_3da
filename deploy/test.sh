@@ -39,7 +39,7 @@ EOF
 
 save_entry_cert
 failed=()
-[ $# -gt 0 ] || set -- tls a3-security distributed a2 events
+[ $# -gt 0 ] || set -- tls a3-security a3-saga distributed a2 events
 for name in "$@"; do
   echo "== $name"
   if [ "$name" = tls ]; then

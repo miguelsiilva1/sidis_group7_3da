@@ -39,15 +39,23 @@
 - **Lost T2/T3 replies:** before sending T2 or T3 over RabbitMQ, the orchestrator persists intent (`markSlotPending` / `markAircraftPending`) in the shared `saga_instance` table (`sagas` PostgreSQL, [ADR 0007](../adr/0007-shared-stores.md)). If the reply times out (`FleetUnavailableException`), the orchestrator compensates idempotently (`releaseSlot` for T2; `CANCELED` copy + `releaseSlot` for T3).
 - **Restart recovery (`SagaRecoveryService`):** every replica periodically claims stale `IN_PROGRESS` / `COMPENSATING` Sagas using optimistic locking (`version` column). If T2 and T3 already succeeded (`IN_PROGRESS` at `T3_AIRCRAFT_RESERVED` with `PENDING` flight), it **resumes forward** (C5 + T4); otherwise it **compensates in reverse order** (T3 → T2 → T1), persisting progress after each step.
 
-### 2.3 Isolation Countermeasures
+### 2.3 Isolation Countermeasures and Known Limits
 
 Because Sagas do **not** provide ACID isolation across distributed services, three countermeasures are implemented:
 
-1. **Semantic lock (`PENDING` state):** T1 commits the flight immediately as `PENDING` (non-canceled), so overlapping requests see the reservation in progress.
-2. **Per-aircraft guard + active Saga overlap check:** T1 checks both `flightsAcrossReplicas` and active `saga_instance` rows (`IN_PROGRESS` / `COMPENSATING`) inside a per-aircraft lock before committing `PENDING`.
-3. **Database uniqueness & optimistic concurrency:** `uk_flight_aircraft_departure` in `flight-ops`, `UNIQUE(airport_code, slot_hour, slot_number)` in `airports-routes` (`departure_slots`), and `version` optimistic locking on `saga_instance`.
+1. **Semantic lock (`PENDING` state):** T1 commits the flight immediately as `PENDING` (non-canceled), so overlapping requests on the same replica (or already replicated) see the reservation in progress.
+2. **Per-aircraft guard + active Saga overlap check:** T1 checks both `flightsAcrossReplicas` and active `saga_instance` rows (`IN_PROGRESS` / `COMPENSATING`) inside a JVM-local per-aircraft lock (`synchronized`) before committing `PENDING`.
+3. **Database uniqueness & optimistic concurrency:** `uk_flight_aircraft_departure` in `flight-ops` (prevents two flights with the exact same aircraft and start timestamp on the same database), `UNIQUE(airport_code, slot_hour, slot_number)` in `airports-routes` (`departure_slots`), and `version` optimistic locking on `saga_instance`.
 
-Unit test proof: `ScheduleFlightSagaP3Test.twoConcurrentOverlappingSagasNeverBothSucceed` runs two concurrent overlapping requests for the same aircraft and verifies exactly one succeeds and one is rejected (`409`).
+**Honest isolation limit (multi-replica race):** the `synchronized` lock in `ScheduleFlightUseCase` is **per JVM (per replica)**, `flightsAcrossReplicas` can lag behind concurrent writes on other replicas, and there is a small window between the overlap check and `sagaStatePort.startSaga(...)` persisting the `IN_PROGRESS` row in PostgreSQL. Likewise, `uk_flight_aircraft_departure` only prevents identical start timestamps, not partially overlapping windows. Therefore, **two overlapping flights hitting different replicas at the same instant can still both pass T1** unless caught later by `aircraft-maintenance` in T3 (turnaround/overlap check, still pending in `RecordFlightCopyUseCase`).
+
+Unit test proof (single-replica concurrency): `ScheduleFlightSagaP3Test.twoConcurrentOverlappingSagasNeverBothSucceed` runs two concurrent overlapping requests against the **same** `ScheduleFlightUseCase` instance and verifies one succeeds and the other is rejected (`409`).
+
+### 2.4 Idempotency Under Duplicate Delivery (WP1 d)
+
+- **T2 (`slot.reserve` / `slot.release`):** `ReserveDepartureSlotUseCase` looks up `flightOperationId` before allocating a slot; a duplicate `slot.reserve` returns the already-held slot without consuming another (`DepartureSlotUseCasesTest.ensureRepeatedRequestAnswersWithTheSameSlot`). `ReleaseDepartureSlotUseCase` returns `RELEASED` even when the slot is already freed (`ensureReleaseOfASlotNotHeldStillAnswersReleased`).
+- **T3 & C5 (`flightcopy.record`):** carries the flight's `version` so older/duplicate copies do not overwrite newer state (compensations send `version + 1`).
+- `[TO DO]` Capture a live RabbitMQ duplicate-delivery demonstration screenshot/log on k3s (publish the same `slot.reserve` twice and show `departure_slots` count stays 1).
 
 ## 3. Choreographed Saga Design — GAUM (Design Only, Not Implemented)
 
@@ -242,12 +250,12 @@ replica, where it failed again and returned marked as reprocessed. A valid event
 
 ## 6. Observability (WP2)
 
-- **Structured JSON logs:** `logging.structured.format.console=logstash` on all 3 services outputs JSON to stdout containing MDC fields (`traceId`, `spanId`, `nodeId`, `correlationId`, `sagaId`), shipped by Fluent Bit to Loki.
+- **Structured JSON logs:** `FlexibleConsoleEncoder` in `common/src/main/resources/logback-spring.xml` delegates to Spring Boot's `StructuredLogEncoder` whenever `logging.structured.format.console` is set (`LOG_FORMAT=logstash` by default on all 3 services), outputting JSON to stdout with MDC fields (`traceId`, `spanId`, `nodeId`, `correlationId`, `sagaId`), shipped by Fluent Bit to Loki. When empty or `plain`, it falls back to the plain console pattern (used in unit tests).
 - **Metrics (`/actuator/prometheus` on management port `9090`):**
   - `aisafe_saga_started_total`
   - `aisafe_saga_finished_total{outcome="completed"}` and `{outcome="compensated"}` (both registered at startup)
   - `aisafe_saga_duration_seconds` histogram
   - `resilience4j_circuitbreaker_state{name="airports-routes",state=...}`
   - Envoy request rate, error rate and p50/p95/p99 + RabbitMQ queue depths (already scraped in `deploy/observability/prometheus.yml`).
-- **Distributed tracing:** `spring-boot-starter-opentelemetry` exports traces over OTLP HTTP to `http://jaeger.observability:4318/v1/traces`. W3C `traceparent` propagates across HTTP calls and RabbitMQ (`spring.rabbitmq.template.observation-enabled=true`, `spring.rabbitmq.listener.simple.observation-enabled=true`, and `CommandBus`'s reply `RabbitTemplate`).
+- **Distributed tracing:** `spring-boot-starter-opentelemetry` exports traces over OTLP HTTP via Spring Boot 4's `management.opentelemetry.tracing.export.otlp.endpoint` (`http://jaeger.observability:4318/v1/traces`). W3C `traceparent` propagates across HTTP calls, RabbitMQ (`spring.rabbitmq.template.observation-enabled=true`, `spring.rabbitmq.listener.simple.observation-enabled=true`, and `CommandBus`'s reply `RabbitTemplate`), and Resilience4j's `TimeLimiter` virtual thread via `ContextSnapshotFactory.getInstance().captureAll()` so **T2 (`slot.reserve`) stays inside the parent HTTP trace**.
 - **Alerts (`deploy/observability/alerts.yml`):** `SagaCompensationRateHigh` (> 5% over 5m), `CircuitBreakerOpen` (> 1m, incl. `half_open`), `LatencyP95High` (p95 > 500 ms over 5m for 1m).
