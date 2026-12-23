@@ -32,16 +32,29 @@ public class AircraftEventCodec {
             "AircraftRegistered", 1,
             "AircraftDetailsChanged", 1,
             "AircraftStatusChanged", 1,
-            "AircraftRemoved", 1);
+            "AircraftRemoved", 1,
+            "AircraftReserved", 1,
+            "AircraftReservationRefused", 1,
+            "AircraftReleased", 1,
+            "MaintenanceWindowSet", 1,
+            "MaintenanceWindowCleared", 1);
 
-    /** The schema of the snapshots' state ({@link AircraftState}). */
-    static final int STATE_SCHEMA_VERSION = 1;
+    /**
+     * The schema of the snapshots' state ({@link AircraftState}). 2: with the aircraft's schedule
+     * (step T3); the snapshots of version 1 are ignored and their state replayed from the events.
+     */
+    static final int STATE_SCHEMA_VERSION = 2;
 
     private static final Map<String, Class<? extends AircraftEvent>> TYPES = Map.of(
             "AircraftRegistered", AircraftRegistered.class,
             "AircraftDetailsChanged", AircraftDetailsChanged.class,
             "AircraftStatusChanged", AircraftStatusChanged.class,
-            "AircraftRemoved", AircraftRemoved.class);
+            "AircraftRemoved", AircraftRemoved.class,
+            "AircraftReserved", AircraftEvent.AircraftReserved.class,
+            "AircraftReservationRefused", AircraftEvent.AircraftReservationRefused.class,
+            "AircraftReleased", AircraftEvent.AircraftReleased.class,
+            "MaintenanceWindowSet", AircraftEvent.MaintenanceWindowSet.class,
+            "MaintenanceWindowCleared", AircraftEvent.MaintenanceWindowCleared.class);
 
     /** Turns the JSON of one event type from {@code fromVersion} into {@code fromVersion + 1}. */
     public record Upcaster(String type, int fromVersion, UnaryOperator<JsonNode> change) {
@@ -60,6 +73,12 @@ public class AircraftEventCodec {
         this.objectMapper = objectMapper;
         this.current = current;
         this.upcasters = upcasters;
+    }
+
+    /** Whether events of this type change what the {@code aircraft.*} events of Assignment 2 carry. */
+    public boolean changesTheAircraft(String type) {
+        Class<? extends AircraftEvent> eventClass = TYPES.get(type);
+        return eventClass != null && !AircraftEvent.ScheduleEvent.class.isAssignableFrom(eventClass);
     }
 
     public String type(AircraftEvent event) {

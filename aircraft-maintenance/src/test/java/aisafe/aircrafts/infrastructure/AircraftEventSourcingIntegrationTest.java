@@ -13,6 +13,20 @@ import aisafe.aircrafts.infrastructure.readmodel.AircraftProjection;
 import aisafe.shared.infrastructure.readmodel.ReadModelStore;
 import aisafe.aircrafts.infrastructure.eventstore.EventStoreDatabase;
 import aisafe.shared.domain.ConcurrencyException;
+import aisafe.aircrafts.domain.AircraftEvent;
+import aisafe.aircrafts.domain.AircraftEventStore;
+import aisafe.aircrafts.domain.RecordedAircraftEvent;
+import aisafe.flightcopies.application.RecordFlightCopyUseCase;
+import aisafe.flightcopies.application.dtos.RecordFlightCopyRequest;
+import aisafe.flightcopies.domain.AircraftUnavailableForFlightException;
+import aisafe.flightcopies.domain.FlightCopyRepository;
+import aisafe.maintenance.application.CreateMaintenanceRecordUseCase;
+import aisafe.maintenance.application.UpdateMaintenanceRecordUseCase;
+import aisafe.maintenance.application.dtos.CreateMaintenanceRecordRequest;
+import aisafe.maintenance.application.dtos.UpdateMaintenanceRecordsRequest;
+import aisafe.maintenance.domain.MaintenanceComponent;
+import aisafe.maintenance.domain.MaintenanceRecordRepository;
+import aisafe.maintenance.domain.MaintenanceStatus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,11 +40,22 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -56,6 +81,12 @@ class AircraftEventSourcingIntegrationTest {
     @Autowired private EventStoreDatabase eventStore;
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private ReadModelStore readModel;
+    @Autowired private RecordFlightCopyUseCase recordFlightCopy;
+    @Autowired private FlightCopyRepository flightCopies;
+    @Autowired private AircraftEventStore aircraftEvents;
+    @Autowired private CreateMaintenanceRecordUseCase createMaintenance;
+    @Autowired private UpdateMaintenanceRecordUseCase updateMaintenance;
+    @Autowired private MaintenanceRecordRepository maintenanceRecords;
 
     @BeforeEach
     void signIn() {
@@ -65,6 +96,14 @@ class AircraftEventSourcingIntegrationTest {
     @AfterEach
     void signOut() {
         SecurityContextHolder.clearContext();
+    }
+
+    /** The flight copies stored here leave the table as the other tests expect it (empty). */
+    @AfterEach
+    void forgetFlightCopies() {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> List.of(
+                "race-0", "race-1", "race-2", "race-3", "race-4", "race-5", "m-1", "m-2").forEach(id ->
+                flightCopies.findById(id).ifPresent(flightCopies::delete)));
     }
 
     /** The table read as the use cases read it: in a transaction (the model is loaded lazily). */
@@ -162,5 +201,72 @@ class AircraftEventSourcingIntegrationTest {
         assertEquals(AircraftStatus.INACTIVE, projected(registration.getNumber()).orElseThrow().getStatus());
         assertEquals(2L, aircraftRepository.findVersionFor(registration));
         assertTrue(aircraftRepository.existsByRegistrationNumber(new RegistrationNumber("CS-TKA")), "the sample data is replayed too");
+    }
+
+    private static final OffsetDateTime DAY = OffsetDateTime.of(2027, 3, 15, 0, 0, 0, 0, ZoneOffset.UTC);
+
+    private static RecordFlightCopyRequest flight(String id, String registration, int hour, int minute) {
+        OffsetDateTime departure = DAY.plusHours(hour).plusMinutes(minute);
+        return new RecordFlightCopyRequest(id, departure, departure.plusHours(1), "SCHEDULED", "LIS", "OPO", registration, 1L);
+    }
+
+    private List<AircraftEvent> eventsOf(String registration) {
+        return aircraftEvents.history(new RegistrationNumber(registration)).stream().map(RecordedAircraftEvent::event).toList();
+    }
+
+    @Test
+    void ensureOverlappingFlightsAskingAtOnceAreNeverBothReserved() throws Exception {
+        registerAircraft("CS-EIF");
+        int sagas = 6;
+        CountDownLatch start = new CountDownLatch(1);
+        List<Callable<Boolean>> tasks = new ArrayList<>();
+        for (int i = 0; i < sagas; i++) {
+            RecordFlightCopyRequest request = flight("race-" + i, "CS-EIF", 10, i * 5); // all within 37 min of each other
+            tasks.add(() -> {
+                SecurityContextHolder.getContext().setAuthentication(
+                        new TestingAuthenticationToken("service:flight-ops", null, "ROLE_SERVICE"));
+                start.await();
+                try {
+                    recordFlightCopy.execute(request);
+                    return true;
+                } catch (AircraftUnavailableForFlightException e) {
+                    return false;
+                }
+            });
+        }
+        ExecutorService pool = Executors.newFixedThreadPool(sagas);
+        try {
+            List<Future<Boolean>> results = tasks.stream().map(pool::submit).toList();
+            start.countDown();
+            long reserved = 0;
+            for (Future<Boolean> result : results) {
+                reserved += result.get() ? 1 : 0;
+            }
+            assertEquals(1, reserved);
+        } finally {
+            pool.shutdownNow();
+        }
+        List<AircraftEvent> events = eventsOf("CS-EIF");
+        assertEquals(1, events.stream().filter(AircraftEvent.AircraftReserved.class::isInstance).count());
+        assertEquals(sagas - 1, events.stream().filter(AircraftEvent.AircraftReservationRefused.class::isInstance).count());
+    }
+
+    @Test
+    void ensurePlannedMaintenanceKeepsFlightsOutOfItsWindowUntilItIsCompleted() {
+        registerAircraft("CS-EIG");
+        UUID record = createMaintenance.execute(new CreateMaintenanceRecordRequest("Starter motor check",
+                LocalDateTime.of(2027, 3, 15, 10, 30), 90, List.of("ST-1001"), null, "Inspection to the starter motor",
+                MaintenanceStatus.PLANNED, "CS-EIG", Set.of(MaintenanceComponent.ENGINE), BigDecimal.TEN)).id();
+
+        assertInstanceOf(AircraftEvent.MaintenanceWindowSet.class, eventsOf("CS-EIG").getLast());
+        assertThrows(AircraftUnavailableForFlightException.class,
+                () -> recordFlightCopy.execute(flight("m-1", "CS-EIG", 11, 0)));
+
+        updateMaintenance.execute(record, new UpdateMaintenanceRecordsRequest(MaintenanceStatus.COMPLETED, null),
+                maintenanceRecords.findVersionFor(record));
+
+        assertInstanceOf(AircraftEvent.MaintenanceWindowCleared.class, eventsOf("CS-EIG").getLast());
+        recordFlightCopy.execute(flight("m-2", "CS-EIG", 11, 0));
+        assertInstanceOf(AircraftEvent.AircraftReserved.class, eventsOf("CS-EIG").getLast());
     }
 }

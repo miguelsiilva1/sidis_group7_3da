@@ -1,9 +1,15 @@
 package aisafe.aircrafts.domain;
 
 import aisafe.aircrafts.domain.AircraftEvent.AircraftDetailsChanged;
+import aisafe.aircrafts.domain.AircraftEvent.AircraftReleased;
+import aisafe.aircrafts.domain.AircraftEvent.AircraftReservationRefused;
+import aisafe.aircrafts.domain.AircraftEvent.AircraftReserved;
 import aisafe.aircrafts.domain.AircraftEvent.AircraftRegistered;
 import aisafe.aircrafts.domain.AircraftEvent.AircraftRemoved;
 import aisafe.aircrafts.domain.AircraftEvent.AircraftStatusChanged;
+import aisafe.aircrafts.domain.AircraftEvent.MaintenanceWindowCleared;
+import aisafe.aircrafts.domain.AircraftEvent.MaintenanceWindowSet;
+import aisafe.aircrafts.domain.AircraftEvent.ScheduleEvent;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -16,10 +22,11 @@ import java.util.Objects;
  */
 public record AircraftState(String registration, String modelName, LocalDate manufacturingDate,
                             AircraftStatus status, int seatCapacity, double range, List<String> features,
-                            boolean removed) {
+                            boolean removed, AircraftSchedule schedule) {
 
     public AircraftState {
         features = features == null ? List.of() : List.copyOf(features);
+        schedule = schedule == null ? AircraftSchedule.EMPTY : schedule;
     }
 
     /**
@@ -29,23 +36,45 @@ public record AircraftState(String registration, String modelName, LocalDate man
      */
     public static AircraftState apply(AircraftState current, String registration, AircraftEvent event) {
         if (event instanceof AircraftRegistered e) {
+            // Registered again after a removal: the decisions taken for its flights still hold
             return new AircraftState(registration, e.modelName(), e.manufacturingDate(), e.status(),
-                    e.seatCapacity(), e.range(), e.features(), false);
+                    e.seatCapacity(), e.range(), e.features(), false, current == null ? null : current.schedule());
         }
         if (current == null) {
             throw new IllegalStateException("Stream " + registration + " does not start with AircraftRegistered");
         }
         return switch (event) {
             case AircraftDetailsChanged e -> new AircraftState(registration, e.modelName(), e.manufacturingDate(),
-                    current.status(), e.seatCapacity(), e.range(), e.features(), current.removed());
+                    current.status(), e.seatCapacity(), e.range(), e.features(), current.removed(), current.schedule());
             case AircraftStatusChanged e -> new AircraftState(registration, current.modelName(),
                     current.manufacturingDate(), e.status(), current.seatCapacity(), current.range(),
-                    current.features(), current.removed());
+                    current.features(), current.removed(), current.schedule());
             case AircraftRemoved e -> new AircraftState(registration, current.modelName(),
                     current.manufacturingDate(), current.status(), current.seatCapacity(), current.range(),
-                    current.features(), true);
+                    current.features(), true, current.schedule());
+            case ScheduleEvent e -> current.withSchedule(scheduleAfter(current.schedule(), e));
             case AircraftRegistered e -> throw new IllegalStateException("unreachable");
         };
+    }
+
+    private static AircraftSchedule scheduleAfter(AircraftSchedule schedule, ScheduleEvent event) {
+        return switch (event) {
+            case AircraftReserved e -> schedule.withBooking(e.flightId(), new AircraftSchedule.Booking(
+                    new AircraftSchedule.Window(e.departure(), e.arrival()), AircraftSchedule.Decision.RESERVED, null));
+            case AircraftReservationRefused e -> schedule.withBooking(e.flightId(), new AircraftSchedule.Booking(
+                    new AircraftSchedule.Window(e.departure(), e.arrival()), AircraftSchedule.Decision.REFUSED, e.reason()));
+            case AircraftReleased e -> schedule.withBooking(e.flightId(), new AircraftSchedule.Booking(
+                    schedule.booking(e.flightId()).map(AircraftSchedule.Booking::window).orElse(null),
+                    AircraftSchedule.Decision.RELEASED, null));
+            case MaintenanceWindowSet e -> schedule.withMaintenance(e.recordId(),
+                    new AircraftSchedule.Window(e.start(), e.end()));
+            case MaintenanceWindowCleared e -> schedule.withMaintenance(e.recordId(), null);
+        };
+    }
+
+    private AircraftState withSchedule(AircraftSchedule changed) {
+        return new AircraftState(registration, modelName, manufacturingDate, status, seatCapacity, range, features,
+                removed, changed);
     }
 
     /** The first event of a new aircraft. */

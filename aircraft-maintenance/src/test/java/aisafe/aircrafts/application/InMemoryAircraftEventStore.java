@@ -15,11 +15,11 @@ import java.util.List;
 import java.util.Map;
 
 /** An event store in memory, for the use cases' tests: the same rules as the real one, no snapshots. */
-class InMemoryAircraftEventStore implements AircraftEventStore {
+public class InMemoryAircraftEventStore implements AircraftEventStore {
 
     private final Map<String, List<RecordedAircraftEvent>> streams = new HashMap<>();
 
-    List<AircraftEvent> eventsOf(RegistrationNumber registration) {
+    public List<AircraftEvent> eventsOf(RegistrationNumber registration) {
         return streams.getOrDefault(registration.getNumber(), List.of()).stream().map(RecordedAircraftEvent::event).toList();
     }
 
