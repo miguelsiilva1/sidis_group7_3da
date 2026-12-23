@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Persists SFO Saga state in the database shared by the replicas, outside the transaction of the use
@@ -145,6 +146,13 @@ public class SagaStateService implements SagaStatePort {
             entity.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
             repository.save(entity);
         });
+    }
+
+    @Override
+    public Optional<String> findLastErrorByFlightId(String flightId) {
+        return repository.findLatestByFlightId(flightId)
+                .map(SagaInstance::getLastError)
+                .filter(error -> error != null && !error.isBlank());
     }
 
     private static String truncate(String error) {

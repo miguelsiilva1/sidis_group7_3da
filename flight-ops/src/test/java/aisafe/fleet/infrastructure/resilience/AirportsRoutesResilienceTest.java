@@ -102,4 +102,25 @@ class AirportsRoutesResilienceTest {
         assertEquals(route, fallback.get());
         assertTrue(resilience.consumeStaleFlag());
     }
+
+    @Test
+    void propagatesObservationAndMdcIntoWorkerThread() {
+        io.micrometer.observation.ObservationRegistry registry = io.micrometer.observation.ObservationRegistry.create();
+        registry.observationConfig().observationHandler(ctx -> true);
+        AirportsRoutesResilience resilience = new AirportsRoutesResilience(
+                3, 5, 2.0, 0.0, 50.0f, 17, 17, 30, 950, 10, 50, null, registry);
+        io.micrometer.observation.Observation parent = io.micrometer.observation.Observation.start("parent-sfo", registry);
+
+        try (io.micrometer.observation.Observation.Scope scope = parent.openScope();
+             org.slf4j.MDC.MDCCloseable mdc = org.slf4j.MDC.putCloseable("sagaId", "saga-trace-1")) {
+            String[] seen = resilience.execute(() -> new String[]{
+                    org.slf4j.MDC.get("sagaId"),
+                    registry.getCurrentObservation() != null ? registry.getCurrentObservation().getContext().getName() : null
+            });
+            assertEquals("saga-trace-1", seen[0]);
+            assertEquals("parent-sfo", seen[1]);
+        } finally {
+            parent.stop();
+        }
+    }
 }

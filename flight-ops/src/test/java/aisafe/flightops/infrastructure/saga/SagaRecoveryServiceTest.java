@@ -160,4 +160,72 @@ class SagaRecoveryServiceTest {
         verify(flightRepo).save(argThat(f -> f.getStatus() == FlightStatus.CANCELED));
         assertEquals(SagaStatus.COMPENSATED, saga.getStatus());
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void keepsCompensatingWhenFlightIsMissingOnRecoveringReplica() {
+        SagaInstanceRepository sagaRepo = mock(SagaInstanceRepository.class);
+        ScheduledFlightRepository flightRepo = mock(ScheduledFlightRepository.class);
+        Fleet fleet = mock(Fleet.class);
+        SlotReservationPort slots = mock(SlotReservationPort.class);
+        ObjectProvider<SlotReservationPort> slotProvider = mock(ObjectProvider.class);
+        when(slotProvider.getIfAvailable()).thenReturn(slots);
+
+        SagaInstance saga = staleSaga();
+        saga.setT3AircraftReserved(false);
+        saga.setT2SlotReserved(false);
+        when(flightRepo.findById(42L)).thenReturn(Optional.empty());
+
+        SagaRecoveryService service = new SagaRecoveryService(sagaRepo, flightRepo, fleet, slotProvider, 30);
+        service.compensate(saga);
+
+        assertEquals(SagaStatus.COMPENSATING, saga.getStatus());
+        assertEquals(SagaStep.COMPENSATE_T1, saga.getCurrentStep());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void completesSagaWhenFlightIsAlreadyScheduled() {
+        SagaInstanceRepository sagaRepo = mock(SagaInstanceRepository.class);
+        ScheduledFlightRepository flightRepo = mock(ScheduledFlightRepository.class);
+        Fleet fleet = mock(Fleet.class);
+        SlotReservationPort slots = mock(SlotReservationPort.class);
+        ObjectProvider<SlotReservationPort> slotProvider = mock(ObjectProvider.class);
+        when(slotProvider.getIfAvailable()).thenReturn(slots);
+
+        SagaInstance saga = staleSaga();
+        ScheduledFlight flight = new ScheduledFlight(
+                42L, saga.getDepartureDateTime(), saga.getArrivalDateTime(),
+                FlightStatus.SCHEDULED, new IataCode("OPO"), new IataCode("LIS"),
+                new RegistrationNumber("CS-TPA"), 2L);
+        when(flightRepo.findById(42L)).thenReturn(Optional.of(flight));
+
+        SagaRecoveryService service = new SagaRecoveryService(sagaRepo, flightRepo, fleet, slotProvider, 30);
+        service.recover(saga);
+
+        assertEquals(SagaStatus.COMPLETED, saga.getStatus());
+        assertEquals(SagaStep.T4_SCHEDULED, saga.getCurrentStep());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void skipsRecoveryWhenFlightIsMissingOnReplicaSoT2AndT3AreNotUndone() {
+        SagaInstanceRepository sagaRepo = mock(SagaInstanceRepository.class);
+        ScheduledFlightRepository flightRepo = mock(ScheduledFlightRepository.class);
+        Fleet fleet = mock(Fleet.class);
+        SlotReservationPort slots = mock(SlotReservationPort.class);
+        ObjectProvider<SlotReservationPort> slotProvider = mock(ObjectProvider.class);
+        when(slotProvider.getIfAvailable()).thenReturn(slots);
+
+        SagaInstance saga = staleSaga();
+        when(flightRepo.findById(42L)).thenReturn(Optional.empty());
+
+        SagaRecoveryService service = new SagaRecoveryService(sagaRepo, flightRepo, fleet, slotProvider, 30);
+        service.recover(saga);
+
+        verify(fleet, org.mockito.Mockito.never()).sendFlightToAircraft(org.mockito.ArgumentMatchers.any());
+        verify(slots, org.mockito.Mockito.never()).releaseSlot(org.mockito.ArgumentMatchers.any());
+        verify(sagaRepo, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any());
+        assertEquals(SagaStatus.IN_PROGRESS, saga.getStatus());
+    }
 }

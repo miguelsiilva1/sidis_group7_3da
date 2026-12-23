@@ -85,6 +85,9 @@ public class ScheduledFlightJpaRepository implements ScheduledFlightRepository {
             entity.setDepartureDateTime(flight.getDepartureDateTime());
             entity.setArrivalDateTime(flight.getArrivalDateTime());
             entity.setStatus(flight.getStatus());
+            if (flight.getStatusChangedAt() != null) {
+                entity.setStatusChangedAt(flight.getStatusChangedAt());
+            }
             entity.setOriginIataCode(flight.getOriginCode().getCode());
             entity.setDestinationIataCode(flight.getDestinationCode().getCode());
             entity.setAircraftRegistration(flight.getAircraftRegistrationNumber().getNumber());
@@ -108,6 +111,7 @@ public class ScheduledFlightJpaRepository implements ScheduledFlightRepository {
                     flight.getDestinationCode().getCode(),
                     flight.getAircraftRegistrationNumber().getNumber()
             );
+            entity.setStatusChangedAt(flight.getStatusChangedAt());
             ScheduledFlightJpaEntity saved = springRepo.saveAndFlush(entity);
             ScheduledFlight result = ScheduledFlightMapper.toDomain(saved);
             replicator.recordSaved(FlightReplicaHandler.TYPE, String.valueOf(saved.getFlightId()), FlightReplica.from(result), saved.getVersion());

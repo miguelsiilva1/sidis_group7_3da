@@ -18,6 +18,10 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  * Access rules of the Aircraft &amp; Maintenance service: the aircraft, aircraft model and
  * maintenance rules of the monolith, plus the internal routes used by other services and peers.
  * Tokens are issued by Keycloak and validated here without calling it.
+ *
+ * <p>Roles of Assignment 3: FLIGHT_PLANNER inherits what ATCC can do here (as in the other
+ * services), MAINTENANCE_ENGINEER what the maintenance technician and supervisor can do, and AUDITOR
+ * reads everything ({@code GET}, the aircraft's event history included) and changes nothing.</p>
  */
 @Configuration
 @EnableWebSecurity
@@ -36,6 +40,12 @@ public class SecurityConfig {
                 ROLE_ADMIN > ROLE_ATCC
                 ROLE_ADMIN > ROLE_MAINTENANCE_TECHNICIAN
                 ROLE_ADMIN > ROLE_MAINTENANCE_SUPERVISOR
+                ROLE_ADMIN > ROLE_FLIGHT_PLANNER
+                ROLE_ADMIN > ROLE_MAINTENANCE_ENGINEER
+                ROLE_ADMIN > ROLE_AUDITOR
+                ROLE_FLIGHT_PLANNER > ROLE_ATCC
+                ROLE_MAINTENANCE_ENGINEER > ROLE_MAINTENANCE_TECHNICIAN
+                ROLE_MAINTENANCE_ENGINEER > ROLE_MAINTENANCE_SUPERVISOR
                 """);
     }
 
@@ -59,24 +69,24 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v3/aircraft/projections/rebuild").hasRole("ADMIN")
                         // WP #1A - Aircraft
                         .requestMatchers(HttpMethod.POST, "/api/aircrafts").hasRole("ATCC") // US102
-                        .requestMatchers(HttpMethod.GET, "/api/aircrafts/search").hasRole("ATCC") // US104 (includes US224)
+                        .requestMatchers(HttpMethod.GET, "/api/aircrafts/search").hasAnyRole("ATCC", "AUDITOR") // US104 (includes US224)
                         .requestMatchers(HttpMethod.PATCH, "/api/aircrafts/*").hasRole("BACKOFFICE_OPERATOR") // EXTRAS (Update Aircraft)
                         .requestMatchers(HttpMethod.DELETE, "/api/aircrafts/*").hasAnyRole("ATCC", "BACKOFFICE_OPERATOR") // EXTRAS (Delete Aircraft)
-                        .requestMatchers(HttpMethod.GET, "/api/aircrafts/*/operational-hours").hasRole("ATCC") // US206
-                        .requestMatchers(HttpMethod.GET, "/api/aircrafts/*/utilization").hasRole("ATCC") // US204 (supporting)
-                        .requestMatchers(HttpMethod.GET, "/api/aircrafts/*").hasAnyRole("BACKOFFICE_OPERATOR", "ATCC") // US103, US205
+                        .requestMatchers(HttpMethod.GET, "/api/aircrafts/*/operational-hours").hasAnyRole("ATCC", "AUDITOR") // US206
+                        .requestMatchers(HttpMethod.GET, "/api/aircrafts/*/utilization").hasAnyRole("ATCC", "AUDITOR") // US204 (supporting)
+                        .requestMatchers(HttpMethod.GET, "/api/aircrafts/*").hasAnyRole("BACKOFFICE_OPERATOR", "ATCC", "AUDITOR") // US103, US205
                         .requestMatchers(HttpMethod.POST, "/api/aircrafts/import").hasRole("BACKOFFICE_OPERATOR") // US225 (BONUS)
-                        .requestMatchers(HttpMethod.GET, "/api/aircrafts").hasAnyRole("ATCC", "BACKOFFICE_OPERATOR") // US103
+                        .requestMatchers(HttpMethod.GET, "/api/aircrafts").hasAnyRole("ATCC", "BACKOFFICE_OPERATOR", "AUDITOR") // US103
                         // WP #1A/1B - Aircraft Models
                         .requestMatchers(HttpMethod.POST, "/api/aircraftModels").hasRole("BACKOFFICE_OPERATOR") // US101, US202
                         .requestMatchers(HttpMethod.PATCH, "/api/aircraftModels/*").hasRole("BACKOFFICE_OPERATOR") // US201
                         .requestMatchers(HttpMethod.DELETE, "/api/aircraftModels/*").hasRole("BACKOFFICE_OPERATOR") // EXTRAS (Delete Model)
-                        .requestMatchers(HttpMethod.GET, "/api/aircraftModels/top-utilized").hasRole("BACKOFFICE_OPERATOR") // US204
+                        .requestMatchers(HttpMethod.GET, "/api/aircraftModels/top-utilized").hasAnyRole("BACKOFFICE_OPERATOR", "AUDITOR") // US204
                         .requestMatchers(HttpMethod.POST, "/api/aircraftModels/import").hasRole("BACKOFFICE_OPERATOR") // US225 (BONUS)
-                        .requestMatchers(HttpMethod.GET, "/api/aircraftModels/*/image").hasAnyRole("BACKOFFICE_OPERATOR", "ATCC") // US202
+                        .requestMatchers(HttpMethod.GET, "/api/aircraftModels/*/image").hasAnyRole("BACKOFFICE_OPERATOR", "ATCC", "AUDITOR") // US202
                         .requestMatchers(HttpMethod.PATCH, "/api/aircraftModels/*/image").hasRole("BACKOFFICE_OPERATOR") // US202
-                        .requestMatchers(HttpMethod.GET, "/api/aircraftModels/*").hasAnyRole("BACKOFFICE_OPERATOR", "ATCC") // US103
-                        .requestMatchers(HttpMethod.GET, "/api/aircraftModels").hasAnyRole("BACKOFFICE_OPERATOR", "ATCC") // US103
+                        .requestMatchers(HttpMethod.GET, "/api/aircraftModels/*").hasAnyRole("BACKOFFICE_OPERATOR", "ATCC", "AUDITOR") // US103
+                        .requestMatchers(HttpMethod.GET, "/api/aircraftModels").hasAnyRole("BACKOFFICE_OPERATOR", "ATCC", "AUDITOR") // US103
                         // WP #4A/4B - Maintenance
                         .requestMatchers(HttpMethod.POST, "/api/maintenance/templates/import").hasRole("MAINTENANCE_TECHNICIAN") // US225 (BONUS)
                         .requestMatchers(HttpMethod.POST, "/api/maintenance/records/import").hasRole("MAINTENANCE_TECHNICIAN") // US225 (BONUS)
@@ -90,15 +100,15 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/maintenance/records/*").hasRole("MAINTENANCE_TECHNICIAN") // EXTRAS (Delete Record)
                         .requestMatchers(HttpMethod.DELETE, "/api/maintenance/templates/*").hasRole("MAINTENANCE_TECHNICIAN") // EXTRAS (Delete Template)
                         .requestMatchers(HttpMethod.DELETE, "/api/maintenance/parts/*").hasAnyRole("MAINTENANCE_TECHNICIAN", "MAINTENANCE_SUPERVISOR") // US226 (BONUS)
-                        .requestMatchers(HttpMethod.GET, "/api/maintenance/parts/search").hasAnyRole("MAINTENANCE_TECHNICIAN", "MAINTENANCE_SUPERVISOR", "ATCC") // US226 (BONUS)
-                        .requestMatchers(HttpMethod.GET, "/api/maintenance/records/hours").hasRole("ATCC") // US117
-                        .requestMatchers(HttpMethod.GET, "/api/maintenance/records/due").hasAnyRole("MAINTENANCE_SUPERVISOR", "MAINTENANCE_TECHNICIAN", "ATCC") // US222
-                        .requestMatchers(HttpMethod.GET, "/api/maintenance/records/search").hasAnyRole("MAINTENANCE_TECHNICIAN", "MAINTENANCE_SUPERVISOR", "ATCC") // US218, US217
-                        .requestMatchers(HttpMethod.GET, "/api/maintenance/records/ongoing").hasAnyRole("MAINTENANCE_SUPERVISOR", "MAINTENANCE_TECHNICIAN", "ATCC") // US219
-                        .requestMatchers(HttpMethod.GET, "/api/maintenance/records/aircraft/*").hasAnyRole("MAINTENANCE_TECHNICIAN", "ATCC") // US116
-                        .requestMatchers(HttpMethod.GET, "/api/maintenance/records/cost/aircraft/*").hasAnyRole("ATCC", "BACKOFFICE_OPERATOR", "MAINTENANCE_SUPERVISOR") // US220
-                        .requestMatchers(HttpMethod.GET, "/api/maintenance/records/cost/model/*").hasAnyRole("ATCC", "BACKOFFICE_OPERATOR", "MAINTENANCE_SUPERVISOR") // US220
-                        .requestMatchers(HttpMethod.GET, "/api/maintenance/records/turnaround/model/*").hasAnyRole("MAINTENANCE_SUPERVISOR", "MAINTENANCE_TECHNICIAN", "ATCC") // US221
+                        .requestMatchers(HttpMethod.GET, "/api/maintenance/parts/search").hasAnyRole("MAINTENANCE_TECHNICIAN", "MAINTENANCE_SUPERVISOR", "ATCC", "AUDITOR") // US226 (BONUS)
+                        .requestMatchers(HttpMethod.GET, "/api/maintenance/records/hours").hasAnyRole("ATCC", "AUDITOR") // US117
+                        .requestMatchers(HttpMethod.GET, "/api/maintenance/records/due").hasAnyRole("MAINTENANCE_SUPERVISOR", "MAINTENANCE_TECHNICIAN", "ATCC", "AUDITOR") // US222
+                        .requestMatchers(HttpMethod.GET, "/api/maintenance/records/search").hasAnyRole("MAINTENANCE_TECHNICIAN", "MAINTENANCE_SUPERVISOR", "ATCC", "AUDITOR") // US218, US217
+                        .requestMatchers(HttpMethod.GET, "/api/maintenance/records/ongoing").hasAnyRole("MAINTENANCE_SUPERVISOR", "MAINTENANCE_TECHNICIAN", "ATCC", "AUDITOR") // US219
+                        .requestMatchers(HttpMethod.GET, "/api/maintenance/records/aircraft/*").hasAnyRole("MAINTENANCE_TECHNICIAN", "ATCC", "AUDITOR") // US116
+                        .requestMatchers(HttpMethod.GET, "/api/maintenance/records/cost/aircraft/*").hasAnyRole("ATCC", "BACKOFFICE_OPERATOR", "MAINTENANCE_SUPERVISOR", "AUDITOR") // US220
+                        .requestMatchers(HttpMethod.GET, "/api/maintenance/records/cost/model/*").hasAnyRole("ATCC", "BACKOFFICE_OPERATOR", "MAINTENANCE_SUPERVISOR", "AUDITOR") // US220
+                        .requestMatchers(HttpMethod.GET, "/api/maintenance/records/turnaround/model/*").hasAnyRole("MAINTENANCE_SUPERVISOR", "MAINTENANCE_TECHNICIAN", "ATCC", "AUDITOR") // US221
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

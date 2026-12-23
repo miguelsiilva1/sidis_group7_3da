@@ -24,8 +24,9 @@ A web or mobile client would use Authorization Code with PKCE. The password gran
 The roles of the statement (ADMIN, FLIGHT_PLANNER, MAINTENANCE_ENGINEER, AUDITOR) were added to those of the previous
 assignments. AUDITOR only reads. The complete role × endpoint matrix is in `docs/security.md`.
 
-**[TO DO]** aircraft-maintenance does not map FLIGHT_PLANNER, MAINTENANCE_ENGINEER and AUDITOR yet, and AUDITOR has no
-event history to read until Event Sourcing is done.
+FLIGHT_PLANNER inherits what ATCC can do, in every service. MAINTENANCE_ENGINEER inherits the maintenance technician and
+supervisor in aircraft-maintenance and has nothing to do in the other services. AUDITOR reads every `GET`, the event
+history of an aircraft (`GET /api/v3/aircraft/{id}/events`) included, and changes nothing.
 
 ### User token or service token
 
@@ -74,8 +75,9 @@ folder ignored by git, with Docker Compose). A service without its credentials d
 ### Accountability (variant Q3)
 
 Every HTTP request and every command is written to an audit log with the time, the user or service, the roles, the
-operation, the result, the replica and the correlation identifier. **[TO DO]** For aircraft, the event store will also be
-the audit trail.
+operation, the result, the replica and the correlation identifier. For aircraft, the event store is also the audit
+trail: each event keeps the user of the token (or the service, for `service:<name>` tokens) and the correlation
+identifier, and AUDITOR reads it at `GET /api/v3/aircraft/{id}/events` (ADR 0009).
 
 ## Deployment and governance
 

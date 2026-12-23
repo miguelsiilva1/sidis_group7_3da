@@ -108,6 +108,12 @@ public class SagaInstanceRepository {
                 .query(SagaInstanceRepository::read).list();
     }
 
+    public Optional<SagaInstance> findLatestByFlightId(String flightId) {
+        return database.jdbc().sql("SELECT * FROM saga_instance WHERE flight_id = :flightId ORDER BY updated_at DESC")
+                .param("flightId", flightId)
+                .query(SagaInstanceRepository::read).list().stream().findFirst();
+    }
+
     private static List<String> names(Collection<SagaStatus> statuses) {
         return statuses.stream().map(Enum::name).toList();
     }

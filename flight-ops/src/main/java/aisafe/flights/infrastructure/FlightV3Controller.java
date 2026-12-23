@@ -61,7 +61,7 @@ public class FlightV3Controller {
     @PostMapping
     public ResponseEntity<EntityModel<FlightV3Response>> scheduleFlight(
             @Valid @RequestBody ScheduleFlightRequest request) {
-        FlightV3Response response = FlightV3Response.from(scheduleFlight.execute(request));
+        FlightV3Response response = scheduleFlight.executeV3(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(toModel(response));
     }
 
@@ -74,8 +74,7 @@ public class FlightV3Controller {
     @GetMapping
     public ResponseEntity<CollectionModel<EntityModel<FlightV3Response>>> getScheduledFlightsByAircraft(
             @RequestParam String aircraftId) {
-        List<EntityModel<FlightV3Response>> flights = viewScheduledFlightsByAircraft.execute(aircraftId).stream()
-                .map(FlightV3Response::from)
+        List<EntityModel<FlightV3Response>> flights = viewScheduledFlightsByAircraft.executeV3(aircraftId).stream()
                 .map(this::toModel)
                 .toList();
         return ResponseEntity.ok(CollectionModel.of(flights,

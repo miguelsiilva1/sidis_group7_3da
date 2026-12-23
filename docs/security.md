@@ -103,45 +103,48 @@ listed needs a valid token, except health and the API documentation (`/v3/api-do
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | `/internal/replicas/**` |  |  |  |  |  |  |  |  | ✓ |
 | `/internal/**` |  |  |  |  |  |  |  |  | ✓ |
-| `POST /api/aircrafts` | ✓ |  |  |  | ✓ |  |  |  |  |
-| `GET /api/aircrafts/search` | ✓ |  |  |  | ✓ |  |  |  |  |
+| `GET /api/v3/aircraft/*/state` | ✓ | ✓ |  | ✓ | ✓ | ✓ |  |  |  |
+| `GET /api/v3/aircraft/*/events` | ✓ |  |  | ✓ |  |  |  |  |  |
+| `POST /api/v3/aircraft/projections/rebuild` | ✓ |  |  |  |  |  |  |  |  |
+| `POST /api/aircrafts` | ✓ | ✓ |  |  | ✓ |  |  |  |  |
+| `GET /api/aircrafts/search` | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  |
 | `PATCH /api/aircrafts/*` | ✓ |  |  |  |  | ✓ |  |  |  |
-| `DELETE /api/aircrafts/*` | ✓ |  |  |  | ✓ | ✓ |  |  |  |
-| `GET /api/aircrafts/*/operational-hours` | ✓ |  |  |  | ✓ |  |  |  |  |
-| `GET /api/aircrafts/*/utilization` | ✓ |  |  |  | ✓ |  |  |  |  |
-| `GET /api/aircrafts/*` | ✓ |  |  |  | ✓ | ✓ |  |  |  |
+| `DELETE /api/aircrafts/*` | ✓ | ✓ |  |  | ✓ | ✓ |  |  |  |
+| `GET /api/aircrafts/*/operational-hours` | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  |
+| `GET /api/aircrafts/*/utilization` | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  |
+| `GET /api/aircrafts/*` | ✓ | ✓ |  | ✓ | ✓ | ✓ |  |  |  |
 | `POST /api/aircrafts/import` | ✓ |  |  |  |  | ✓ |  |  |  |
-| `GET /api/aircrafts` | ✓ |  |  |  | ✓ | ✓ |  |  |  |
+| `GET /api/aircrafts` | ✓ | ✓ |  | ✓ | ✓ | ✓ |  |  |  |
 | `POST /api/aircraftModels` | ✓ |  |  |  |  | ✓ |  |  |  |
 | `PATCH /api/aircraftModels/*` | ✓ |  |  |  |  | ✓ |  |  |  |
 | `DELETE /api/aircraftModels/*` | ✓ |  |  |  |  | ✓ |  |  |  |
-| `GET /api/aircraftModels/top-utilized` | ✓ |  |  |  |  | ✓ |  |  |  |
+| `GET /api/aircraftModels/top-utilized` | ✓ |  |  | ✓ |  | ✓ |  |  |  |
 | `POST /api/aircraftModels/import` | ✓ |  |  |  |  | ✓ |  |  |  |
-| `GET /api/aircraftModels/*/image` | ✓ |  |  |  | ✓ | ✓ |  |  |  |
+| `GET /api/aircraftModels/*/image` | ✓ | ✓ |  | ✓ | ✓ | ✓ |  |  |  |
 | `PATCH /api/aircraftModels/*/image` | ✓ |  |  |  |  | ✓ |  |  |  |
-| `GET /api/aircraftModels/*` | ✓ |  |  |  | ✓ | ✓ |  |  |  |
-| `GET /api/aircraftModels` | ✓ |  |  |  | ✓ | ✓ |  |  |  |
-| `POST /api/maintenance/templates/import` | ✓ |  |  |  |  |  | ✓ |  |  |
-| `POST /api/maintenance/records/import` | ✓ |  |  |  |  |  | ✓ |  |  |
-| `POST /api/maintenance/parts/import` | ✓ |  |  |  |  |  | ✓ | ✓ |  |
-| `POST /api/maintenance/templates` | ✓ |  |  |  |  |  | ✓ |  |  |
-| `POST /api/maintenance/records` | ✓ |  |  |  |  |  | ✓ |  |  |
-| `POST /api/maintenance/parts` | ✓ |  |  |  |  |  | ✓ | ✓ |  |
-| `PATCH /api/maintenance/records/*` | ✓ |  |  |  |  |  | ✓ |  |  |
-| `PATCH /api/maintenance/templates/*` | ✓ |  |  |  |  |  | ✓ |  |  |
-| `PATCH /api/maintenance/parts/*` | ✓ |  |  |  |  |  | ✓ | ✓ |  |
-| `DELETE /api/maintenance/records/*` | ✓ |  |  |  |  |  | ✓ |  |  |
-| `DELETE /api/maintenance/templates/*` | ✓ |  |  |  |  |  | ✓ |  |  |
-| `DELETE /api/maintenance/parts/*` | ✓ |  |  |  |  |  | ✓ | ✓ |  |
-| `GET /api/maintenance/parts/search` | ✓ |  |  |  | ✓ |  | ✓ | ✓ |  |
-| `GET /api/maintenance/records/hours` | ✓ |  |  |  | ✓ |  |  |  |  |
-| `GET /api/maintenance/records/due` | ✓ |  |  |  | ✓ |  | ✓ | ✓ |  |
-| `GET /api/maintenance/records/search` | ✓ |  |  |  | ✓ |  | ✓ | ✓ |  |
-| `GET /api/maintenance/records/ongoing` | ✓ |  |  |  | ✓ |  | ✓ | ✓ |  |
-| `GET /api/maintenance/records/aircraft/*` | ✓ |  |  |  | ✓ |  | ✓ |  |  |
-| `GET /api/maintenance/records/cost/aircraft/*` | ✓ |  |  |  | ✓ | ✓ |  | ✓ |  |
-| `GET /api/maintenance/records/cost/model/*` | ✓ |  |  |  | ✓ | ✓ |  | ✓ |  |
-| `GET /api/maintenance/records/turnaround/model/*` | ✓ |  |  |  | ✓ |  | ✓ | ✓ |  |
+| `GET /api/aircraftModels/*` | ✓ | ✓ |  | ✓ | ✓ | ✓ |  |  |  |
+| `GET /api/aircraftModels` | ✓ | ✓ |  | ✓ | ✓ | ✓ |  |  |  |
+| `POST /api/maintenance/templates/import` | ✓ |  | ✓ |  |  |  | ✓ |  |  |
+| `POST /api/maintenance/records/import` | ✓ |  | ✓ |  |  |  | ✓ |  |  |
+| `POST /api/maintenance/parts/import` | ✓ |  | ✓ |  |  |  | ✓ | ✓ |  |
+| `POST /api/maintenance/templates` | ✓ |  | ✓ |  |  |  | ✓ |  |  |
+| `POST /api/maintenance/records` | ✓ |  | ✓ |  |  |  | ✓ |  |  |
+| `POST /api/maintenance/parts` | ✓ |  | ✓ |  |  |  | ✓ | ✓ |  |
+| `PATCH /api/maintenance/records/*` | ✓ |  | ✓ |  |  |  | ✓ |  |  |
+| `PATCH /api/maintenance/templates/*` | ✓ |  | ✓ |  |  |  | ✓ |  |  |
+| `PATCH /api/maintenance/parts/*` | ✓ |  | ✓ |  |  |  | ✓ | ✓ |  |
+| `DELETE /api/maintenance/records/*` | ✓ |  | ✓ |  |  |  | ✓ |  |  |
+| `DELETE /api/maintenance/templates/*` | ✓ |  | ✓ |  |  |  | ✓ |  |  |
+| `DELETE /api/maintenance/parts/*` | ✓ |  | ✓ |  |  |  | ✓ | ✓ |  |
+| `GET /api/maintenance/parts/search` | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ |  |
+| `GET /api/maintenance/records/hours` | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  |
+| `GET /api/maintenance/records/due` | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ |  |
+| `GET /api/maintenance/records/search` | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ |  |
+| `GET /api/maintenance/records/ongoing` | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ |  |
+| `GET /api/maintenance/records/aircraft/*` | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ |  |  |
+| `GET /api/maintenance/records/cost/aircraft/*` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ |  |
+| `GET /api/maintenance/records/cost/model/*` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ |  |
+| `GET /api/maintenance/records/turnaround/model/*` | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ |  |
 
 ### flight-ops
 
@@ -158,5 +161,6 @@ listed needs a valid token, except health and the API documentation (`/v3/api-do
 | `GET /api/v3/flights` | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  |
 | `GET /api/flights/reports/utilization` | ✓ |  |  | ✓ |  | ✓ |  |  |  |
 
-aircraft-maintenance does not map FLIGHT_PLANNER, MAINTENANCE_ENGINEER and AUDITOR yet:
-their columns are empty there.
+In aircraft-maintenance, FLIGHT_PLANNER inherits ATCC (as in the other services) and
+MAINTENANCE_ENGINEER inherits the maintenance technician and supervisor. AUDITOR reads every `GET`,
+the aircraft's event history (`/api/v3/aircraft/*/events`) included.
