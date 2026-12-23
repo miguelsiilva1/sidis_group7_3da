@@ -118,13 +118,14 @@ deploy/compose/test.sh    # the TLS checks and the four collections, with newman
 deploy/compose/down.sh
 ```
 
-`aisafe-a3-security.postman_collection.json` (21 requests, 25 checks) tests the tokens and roles:
+`aisafe-a3-security.postman_collection.json` (26 requests, 30 checks) tests the tokens and roles:
 
 | Folder | What it shows |
 |---|---|
 | 0. Tokens issued by Keycloak | Logins; the token of the service flight-ops (Client Credentials), its role and audience; a wrong secret is refused |
 | 1. Every service validates the token by itself | No token, a changed token and an unsigned one are refused; the three services accept Keycloak's |
 | 2. Roles of Assignment 3 (airports-routes) | AUDITOR only reads, FLIGHT_PLANNER does what ATCC does, MAINTENANCE_ENGINEER has no access |
+| 2b. Roles of Assignment 3 (aircraft-maintenance) | AUDITOR reads the event history of an aircraft and registers nothing, MAINTENANCE_ENGINEER reads the maintenance due, FLIGHT_PLANNER reads the fleet but not the history |
 | 3. Internal routes | An administrator gets 403 where the service flight-ops gets 200; through the entry they do not exist |
 
 In Postman, import `aisafe-local.postman_environment.json`, trust `deploy/pki/out/ca.crt` (Settings →
