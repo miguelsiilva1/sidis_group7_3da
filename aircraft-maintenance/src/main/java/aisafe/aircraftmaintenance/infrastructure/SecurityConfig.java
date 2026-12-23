@@ -53,6 +53,10 @@ public class SecurityConfig {
                         // Internal routes (copies of flights sent by flight-ops, queries from other services).
                         // Called with the service's own token (Client Credentials), never with a user's.
                         .requestMatchers("/internal/**").hasRole("SERVICE")
+                        // Assignment 3 (WP1 c): the aircraft's event stream; its history is the audit trail (AUDITOR)
+                        .requestMatchers(HttpMethod.GET, "/api/v3/aircraft/*/state").hasAnyRole("ADMIN", "AUDITOR", "ATCC", "BACKOFFICE_OPERATOR")
+                        .requestMatchers(HttpMethod.GET, "/api/v3/aircraft/*/events").hasAnyRole("ADMIN", "AUDITOR")
+                        .requestMatchers(HttpMethod.POST, "/api/v3/aircraft/projections/rebuild").hasRole("ADMIN")
                         // WP #1A - Aircraft
                         .requestMatchers(HttpMethod.POST, "/api/aircrafts").hasRole("ATCC") // US102
                         .requestMatchers(HttpMethod.GET, "/api/aircrafts/search").hasRole("ATCC") // US104 (includes US224)

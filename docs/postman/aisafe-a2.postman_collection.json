@@ -611,7 +611,7 @@
     },
     {
       "name": "2. Command, then event, then the read model (CQRS in aircraft-maintenance)",
-      "description": "An aircraft created on aircraft-maintenance-1 (write model: held by -1 and -2) publishes aircraft.created; every replica's read model gets it, also aircraft-maintenance-0, which does not hold it.",
+      "description": "An aircraft created on aircraft-maintenance-1 is appended to the event store shared by the replicas (write model, ADR 0009); the store's projection publishes aircraft.created, from whichever replica holds its checkpoint, and every replica's read model gets it.",
       "item": [
         {
           "name": "Create an aircraft on aircraft-maintenance-1",
@@ -686,7 +686,7 @@
                   "const find = (type, key) => seen.filter(e => e.type === type && e.key === key).pop();",
                   "const event = find(\"aircraft.created\", pm.environment.get(\"a2_aircraft\"));",
                   "pm.test(\"aircraft.created received\", () => pm.expect(event, \"aircraft.created\").to.be.an(\"object\"));",
-                  "pm.test(\"published by aircraft-maintenance-1\", () => pm.expect(event.nodeId).to.eql(\"aircraft-maintenance-1\"));",
+                  "pm.test(\"published by a replica of aircraft-maintenance\", () => pm.expect(event.nodeId).to.be.oneOf([\"aircraft-maintenance-0\", \"aircraft-maintenance-1\", \"aircraft-maintenance-2\"]));",
                   "pm.test(\"status AVAILABLE\", () => pm.expect(event.status).to.eql(\"AVAILABLE\"));",
                   "pm.test(\"carries the aircraft (event-carried state)\", () => { pm.expect(event.data.modelName).to.eql(\"Airbus A320neo\"); pm.expect(event.data.seatCapacity).to.eql(160); });",
                   "pm.test(\"stamped (time and replica, for last writer wins)\", () => { pm.expect(event.stamp).to.be.above(0); pm.expect(event.stampNode).to.be.a(\"string\"); });"
@@ -730,7 +730,7 @@
           }
         },
         {
-          "name": "aircraft-maintenance-0 does not hold it: its write model forwards the read (X-Data-Node)",
+          "name": "aircraft-maintenance-0 reads it from the event store (write model), not forwarded",
           "event": [
             {
               "listen": "test",
@@ -739,7 +739,7 @@
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"answered by aircraft-maintenance-0\", () => pm.expect(pm.response.headers.get(\"X-Node-Id\")).to.eql(\"aircraft-maintenance-0\"));",
-                  "pm.test(\"data from the replica that holds it (database per instance)\", () => pm.expect(pm.response.headers.get(\"X-Data-Node\")).to.be.oneOf([\"aircraft-maintenance-1\", \"aircraft-maintenance-2\"]));"
+                  "pm.test(\"read here: not forwarded\", () => pm.expect(pm.response.headers.has(\"X-Data-Node\")).to.be.false);"
                 ]
               }
             }

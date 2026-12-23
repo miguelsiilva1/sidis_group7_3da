@@ -491,7 +491,7 @@
     },
     {
       "name": "2. Forwarding between replicas (peer-to-peer)",
-      "description": "A record lives on the replica that created it (its home) and on the next one (its copy). A replica without it asks its peers, and the answer says which replica held it (X-Data-Node). The logs of the replica show each attempt: kubectl -n aisafe logs aircraft-maintenance-2 | grep forwarded",
+      "description": "A record lives on the replica that created it (its home) and on the next one (its copy). Since Assignment 3 an aircraft is the exception: every replica reads it from the event store they share (ADR 0009), so its reads are never forwarded; the route below still is. A replica without it asks its peers, and the answer says which replica held it (X-Data-Node). The logs of the replica show each attempt: kubectl -n aisafe logs aircraft-maintenance-2 | grep forwarded",
       "item": [
         {
           "name": "Create an aircraft on aircraft-maintenance-0",
@@ -552,7 +552,7 @@
           ]
         },
         {
-          "name": "Read it on aircraft-maintenance-1 (holds the copy)",
+          "name": "Read it on aircraft-maintenance-1 (from the event store)",
           "request": {
             "method": "GET",
             "header": [],
@@ -583,7 +583,7 @@
           ]
         },
         {
-          "name": "Read it on aircraft-maintenance-2 (forwarded)",
+          "name": "Read it on aircraft-maintenance-2 (from the event store)",
           "request": {
             "method": "GET",
             "header": [],
@@ -607,7 +607,7 @@
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"answered by aircraft-maintenance-2\", () => pm.expect(pm.response.headers.get(\"X-Node-Id\")).to.eql(\"aircraft-maintenance-2\"));",
-                  "pm.test(\"forwarded to a replica that holds it\", () => pm.expect(pm.response.headers.get(\"X-Data-Node\")).to.be.oneOf([\"aircraft-maintenance-0\", \"aircraft-maintenance-1\"]));",
+                  "pm.test(\"read here: not forwarded\", () => pm.expect(pm.response.headers.has(\"X-Data-Node\")).to.be.false);",
                   "pm.test(\"same aircraft\", () => pm.expect(pm.response.json().registrationNumber).to.eql(pm.environment.get(\"registration\")));",
                   "console.log(pm.info.requestName, \"| X-Node-Id:\", pm.response.headers.get(\"X-Node-Id\"), \"| X-Data-Node:\", pm.response.headers.get(\"X-Data-Node\"), \"| X-Unreachable-Peers:\", pm.response.headers.get(\"X-Unreachable-Peers\"));"
                 ]
@@ -2778,7 +2778,7 @@
       "description": "Deletes what this run created, so it can run again. The deletions are sent to replicas that do not hold the record: they forward them to one that does. The aircraft of folder 6 stays, with its flights: flights cannot be canceled through the API, and an aircraft with flights cannot be deleted.",
       "item": [
         {
-          "name": "Delete the aircraft through aircraft-maintenance-2 (forwarded)",
+          "name": "Delete the aircraft through aircraft-maintenance-2 (appended to the event store)",
           "request": {
             "method": "DELETE",
             "header": [],

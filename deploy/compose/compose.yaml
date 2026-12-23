@@ -162,6 +162,8 @@ services:
       AIRPORTS_ROUTES_CLIENT_SECRET: ${AIRPORTS_ROUTES_CLIENT_SECRET}
       AIRCRAFT_MAINTENANCE_CLIENT_SECRET: ${AIRCRAFT_MAINTENANCE_CLIENT_SECRET}
       FLIGHT_OPS_CLIENT_SECRET: ${FLIGHT_OPS_CLIENT_SECRET}
+      # Without a cap the JVM takes 70% of the limit for the heap and the metaspace goes past it
+      JAVA_OPTS_KC_HEAP: "-Xms128m -Xmx384m"
     volumes:
       - ../keycloak/realm-aisafe.json:/opt/keycloak/data/import/realm-aisafe.json:ro
       - ./.run/tls/keycloak:/tls:ro

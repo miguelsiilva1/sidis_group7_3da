@@ -79,6 +79,20 @@ public class Replicator {
     }
 
     /**
+     * A change this replica learnt from a store shared by the replicas (the aircraft event store)
+     * rather than from a peer: its stamp is kept, so that the read models and snapshots built from
+     * what this replica holds order it like the others, and nothing is sent, since every replica
+     * learns it from that store.
+     */
+    public void recordShared(String type, String key, long stamp, String stampNode, boolean deleted) {
+        ReplicaState state = states.findById(ReplicaState.idOf(type, key)).orElseGet(() -> new ReplicaState(type, key));
+        if (state.isOlderThan(stamp, stampNode)) {
+            state.changed(null, stamp, stampNode, deleted);
+            states.save(state);
+        }
+    }
+
+    /**
      * @param record true for a record (held by its home and the next replica), null for a catalog
      */
     private void changed(String type, String key, Boolean record, Long version, JsonNode payload, boolean deleted) {
