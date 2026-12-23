@@ -108,22 +108,28 @@ public class SagaRecoveryService {
     }
 
     void recover(SagaInstance saga) {
-        if (saga.getStatus() == SagaStatus.IN_PROGRESS) {
-            Long flightId = parseFlightId(saga.getFlightId());
-            if (flightId != null) {
-                Optional<ScheduledFlight> flight = flightRepository.findById(flightId);
-                if (flight.isPresent() && flight.get().getStatus() == FlightStatus.SCHEDULED) {
-                    saga.setStatus(SagaStatus.COMPLETED);
-                    saga.setCurrentStep(SagaStep.T4_SCHEDULED);
-                    saga.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
-                    sagaRepository.save(saga);
-                    if (sagaMetrics != null && saga.getCreatedAt() != null) {
-                        sagaMetrics.recordCompleted(Duration.between(saga.getCreatedAt(), saga.getUpdatedAt()));
-                    }
-                    log.info("Recovered stale SFO Saga {} as COMPLETED (flight {} already SCHEDULED)",
-                            saga.getSagaId(), saga.getFlightId());
-                    return;
+        Long flightId = parseFlightId(saga.getFlightId());
+        if (flightId != null) {
+            Optional<ScheduledFlight> flight = flightRepository.findById(flightId);
+            if (flight.isEmpty()) {
+                // Another replica owns the flight and has not replicated it here yet.
+                // Do NOT compensate T3/T2 from a replica that cannot even see T1: let the
+                // owning replica (or a later cycle after replication) resume or compensate it.
+                log.warn("Skipping recovery of SFO Saga {} on this replica because flight {} is not stored locally yet",
+                        saga.getSagaId(), saga.getFlightId());
+                return;
+            }
+            if (saga.getStatus() == SagaStatus.IN_PROGRESS && flight.get().getStatus() == FlightStatus.SCHEDULED) {
+                saga.setStatus(SagaStatus.COMPLETED);
+                saga.setCurrentStep(SagaStep.T4_SCHEDULED);
+                saga.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
+                sagaRepository.save(saga);
+                if (sagaMetrics != null && saga.getCreatedAt() != null) {
+                    sagaMetrics.recordCompleted(Duration.between(saga.getCreatedAt(), saga.getUpdatedAt()));
                 }
+                log.info("Recovered stale SFO Saga {} as COMPLETED (flight {} already SCHEDULED)",
+                        saga.getSagaId(), saga.getFlightId());
+                return;
             }
         }
         if (canResume(saga)) {
