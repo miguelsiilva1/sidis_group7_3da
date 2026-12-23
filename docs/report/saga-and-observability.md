@@ -240,6 +240,76 @@ replica, where it failed again and returned marked as reprocessed. A valid event
 `flight-ops.dead-letter` as if it had died on `flight-ops-0` was applied by `flight-ops-0` alone on
 `reprocess`, and a command was kept in its queue until `discard`.
 
+
+### 5.2 Failure Experiments
+
+Both were run with `deploy/compose/experiment.py`, in the compose environment of `deploy/compose/up.sh`
+(three replicas of each service, the three PostgreSQL stores, RabbitMQ, Keycloak), on 23 December 2026.
+Each run sends SFO Sagas without pause from 4 clients for 90 s, each Saga for its own aircraft (CS-TKA or
+CS-TKC) and day, so that no rule of T2 or T3 refuses it in the steady state, and reads CS-TKA once a
+second. The fault starts at 20 s and ends at 50 s. Afterwards the runner waits for no Saga to be left
+halfway and compares, for every flight of the run, the v3 status in flight-ops with the last decision in
+the aircraft's event stream (`GET /api/v3/aircraft/{id}/events`). The summaries, with every request and
+read, are in `docs/report/experiments/`; the correlation ids lead to the traces (trace id from the logs).
+
+**Steady state**, the same for both: every Saga answered 201 and `CONFIRMED`, p95 between 0.2 and 0.3 s;
+every read 200; afterwards every `CONFIRMED` flight has its aircraft reserved, and no reservation is left
+without a `CONFIRMED` flight.
+
+#### Experiment 1: a participant instance stopped in the middle of SFO Sagas
+
+- **Hypothesis.** The orchestrator gets no answer to a T3 held by the stopped replica, sends it once more
+  after 5 s, and another replica decides it on the aircraft's stream, so the Saga goes on about 5 s late.
+  When the stopped replica comes back, the first copy of the command is decided again and changes nothing
+  (idempotent T3, ADR 0010). No Saga is left halfway, and nothing needs to be done to recover.
+- **Fault.** `docker pause` of `aircraft-maintenance-1`, one of the three replicas that take the T3
+  commands: every process of it is stopped (SIGSTOP) with the command it has taken, unanswered, which a
+  kill would not guarantee (a T3 takes a few milliseconds). `docker unpause` 30 s later.
+- **Observed** (run `participant-20261223T163913`). 2420 Sagas, all 201 and `CONFIRMED`; p95 0.14 s
+  during the fault. The Saga of flight 1901, sent at 16:39:33.291Z, just as the replica stopped, waited
+  5.1 s: its T3 was decided by `aircraft-maintenance-0` at 16:39:38.348Z, after the orchestrator sent it
+  once more, and decided again by `aircraft-maintenance-1` at 16:40:03.311Z, when it came back, without
+  any new event (the only T3 of the run decided twice). Correlation id
+  `65ef8f9e-aabf-468f-b4aa-22dee299bade`, trace `1773c93ecf303a8c0448241ad50c2cd0`. After the run,
+  2420 flights `CONFIRMED` and 2420 `AircraftReserved`: the invariants hold.
+- **Other observations.** The reads of CS-TKA through the compose entry took up to 27 s during the pause:
+  nginx sends a request to the stopped replica and waits for it up to its default read timeout of 60 s
+  (they ended when the replica came back). The k3s entry (Envoy) gives up
+  after 5 s and tries another replica (`per_try_timeout`). Two Sagas sent at 16:40:28.95Z, 25 s after
+  the replica came back, took 4.4 and 5.3 s; their T3 was decided at once on the two other replicas, and
+  the time was spent before it, while the flight's events also reached the other replicas 1 to 2 s late,
+  which points to the broker. The cause was not established.
+
+#### Experiment 2 (F2): the database of Aircraft & Maintenance unavailable during SFO Sagas
+
+- **Hypothesis.** Without its database, aircraft-maintenance cannot decide T3 and answers it with an
+  error; the orchestrator compensates T2 and T1, and the client gets 503 within the 5 s the orchestrator
+  waits for T3, with no flight left halfway. The release of T3 that cannot be stored either is kept by
+  flight-ops and sent again until it is. Reading an aircraft still answers, from the replica's projection
+  (ADR 0009). When the database is back, Sagas are confirmed again without any action, and no reservation
+  is left without its `CONFIRMED` flight.
+- **Fault.** `docker stop` of `postgres-aircraft-maintenance`, the event store shared by the three
+  replicas; `docker start` 30 s later.
+- **First run: hypothesis refuted.** Consistency held, but the refusals took 15 to 20 s, the reads 30 s,
+  and the Sagas almost stopped: with the database down, each request waited Hikari's default of 30 s for
+  a connection, holding a consumer of the T3 commands that long, and was answered after the orchestrator
+  had given up. The pool of the shared stores (`SharedDatabase`, also used by the slots of
+  airports-routes and the Sagas of flight-ops) now waits 1 s, well within the 5 s of a command.
+- **Observed after the change** (run `database-20261223T164044`). The 35 Sagas sent during the fault
+  were all refused with 503 ("aircraft-maintenance is not available, try again"), p50 4.0 s and
+  p95 5.5 s, so the hypothesis holds at p50 and is just missed at p95: a T3 and its resend wait 1 s each
+  for a connection, and the three replicas' consumers are shared by the 4 clients and by the releases
+  sent again. For example the Saga with correlation id `db1b942a-1e70-4d51-88db-4ed0ac2eebc2` (trace
+  `a76fa3f0f0ec7e78ebf1ee27df8e1dcc`), sent at 16:41:08.596Z, was refused in 4.0 s. Every read of
+  CS-TKA answered 200, in 1.0 s, from the projection ("Event store unavailable, aircraft CS-TKA read from
+  the projection" in the logs); the reads were fast again 5 s after the database was started, the time
+  PostgreSQL takes to start. 686 Sagas after the fault, 685 confirmed. After the run, 1135 flights
+  `CONFIRMED` with 1135 `AircraftReserved`, and 38 `ABORTED` with 38 `AircraftReleased` (the releases
+  stored once the database was back): the invariants hold.
+
+The dashboard captures asked by the brief are taken when the same runs are repeated in the k3s cluster,
+where Prometheus, Grafana and Jaeger run (section 6); the compose environment has none of them.
+
 ## 6. Observability (WP2)
 
 - **Structured JSON logs:** `logging.structured.format.console=logstash` on all 3 services outputs JSON to stdout containing MDC fields (`traceId`, `spanId`, `nodeId`, `correlationId`, `sagaId`), shipped by Fluent Bit to Loki.
