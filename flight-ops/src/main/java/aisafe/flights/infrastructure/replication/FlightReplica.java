@@ -18,8 +18,16 @@ public record FlightReplica(
         String originIataCode,
         String destinationIataCode,
         String aircraftRegistration,
-        Long version
+        Long version,
+        OffsetDateTime statusChangedAt
 ) {
+    public FlightReplica(Long id, OffsetDateTime departureDateTime, OffsetDateTime arrivalDateTime,
+                         FlightStatus status, String originIataCode, String destinationIataCode,
+                         String aircraftRegistration, Long version) {
+        this(id, departureDateTime, arrivalDateTime, status, originIataCode, destinationIataCode,
+                aircraftRegistration, version, null);
+    }
+
     public static FlightReplica from(ScheduledFlight flight) {
         return new FlightReplica(
                 flight.getId(),
@@ -29,7 +37,8 @@ public record FlightReplica(
                 flight.getOriginCode().getCode(),
                 flight.getDestinationCode().getCode(),
                 flight.getAircraftRegistrationNumber().getNumber(),
-                flight.getVersion()
+                flight.getVersion(),
+                flight.getStatusChangedAt()
         );
     }
 
@@ -42,7 +51,8 @@ public record FlightReplica(
                 new IataCode(originIataCode),
                 new IataCode(destinationIataCode),
                 new RegistrationNumber(aircraftRegistration),
-                version
+                version,
+                statusChangedAt
         );
     }
 }
