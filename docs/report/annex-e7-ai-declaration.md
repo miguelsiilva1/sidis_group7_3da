@@ -1,6 +1,6 @@
 # Annex E7 — AI Use Declaration (Draft — Vasco Magolo)
 
-> **Note:** Each teammate who used AI tools should add their own rows before submitting the final annex inside E5.
+> **Note:** This draft currently covers **Vasco Magolo** only. Diogo Nogueira, Miguel Silva and Rui Marinheiro must add their own AI use sections before submitting E5.
 
 ## 1. Tools Used
 
