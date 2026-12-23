@@ -103,13 +103,22 @@ public class HttpFleet implements Fleet {
 
     @Override
     public Optional<RouteInfo> findRoute(String origin, String destination) {
-        Optional<RouteInfo> result = resilience != null
-                ? resilience.execute(() -> findRouteOnce(origin, destination))
-                : findRouteOnce(origin, destination);
-        if (result.isPresent() && resilience != null) {
-            resilience.cacheRoute(origin, destination, result.get());
+        if (resilience == null) {
+            return findRouteOnce(origin, destination);
         }
-        return result;
+        try {
+            Optional<RouteInfo> result = resilience.execute(() -> findRouteOnce(origin, destination));
+            result.ifPresent(r -> resilience.cacheRoute(origin, destination, r));
+            return result;
+        } catch (FleetUnavailableException e) {
+            if (resilience.isReadRequest()) {
+                Optional<RouteInfo> cached = resilience.getLastKnownRoute(origin, destination);
+                if (cached.isPresent()) {
+                    return cached;
+                }
+            }
+            throw e;
+        }
     }
 
     private Optional<RouteInfo> findRouteOnce(String origin, String destination) {

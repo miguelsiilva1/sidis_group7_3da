@@ -113,14 +113,25 @@ public class MessagingFleet implements Fleet {
             }
             return local;
         }
-        Optional<RouteInfo> remote = (resilience != null
-                ? resilience.execute(() -> ask(FleetProjections.AIRPORTS_ROUTES, FleetProjections.ROUTE + ".get", Map.of("origin", o, "destination", d)))
-                : ask(FleetProjections.AIRPORTS_ROUTES, FleetProjections.ROUTE + ".get", Map.of("origin", o, "destination", d)))
-                .map(body -> objectMapper.treeToValue(body, RouteInfo.class));
-        if (remote.isPresent() && resilience != null) {
-            resilience.cacheRoute(o, d, remote.get());
+        if (resilience == null) {
+            return ask(FleetProjections.AIRPORTS_ROUTES, FleetProjections.ROUTE + ".get", Map.of("origin", o, "destination", d))
+                    .map(body -> objectMapper.treeToValue(body, RouteInfo.class));
         }
-        return remote;
+        try {
+            Optional<RouteInfo> remote = resilience.execute(() ->
+                    ask(FleetProjections.AIRPORTS_ROUTES, FleetProjections.ROUTE + ".get", Map.of("origin", o, "destination", d)))
+                    .map(body -> objectMapper.treeToValue(body, RouteInfo.class));
+            remote.ifPresent(r -> resilience.cacheRoute(o, d, r));
+            return remote;
+        } catch (FleetUnavailableException e) {
+            if (resilience.isReadRequest()) {
+                Optional<RouteInfo> cached = resilience.getLastKnownRoute(o, d);
+                if (cached.isPresent()) {
+                    return cached;
+                }
+            }
+            throw e;
+        }
     }
 
     /**
