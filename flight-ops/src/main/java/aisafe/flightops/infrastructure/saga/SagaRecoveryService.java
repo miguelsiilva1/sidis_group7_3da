@@ -108,6 +108,24 @@ public class SagaRecoveryService {
     }
 
     void recover(SagaInstance saga) {
+        if (saga.getStatus() == SagaStatus.IN_PROGRESS) {
+            Long flightId = parseFlightId(saga.getFlightId());
+            if (flightId != null) {
+                Optional<ScheduledFlight> flight = flightRepository.findById(flightId);
+                if (flight.isPresent() && flight.get().getStatus() == FlightStatus.SCHEDULED) {
+                    saga.setStatus(SagaStatus.COMPLETED);
+                    saga.setCurrentStep(SagaStep.T4_SCHEDULED);
+                    saga.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
+                    sagaRepository.save(saga);
+                    if (sagaMetrics != null && saga.getCreatedAt() != null) {
+                        sagaMetrics.recordCompleted(Duration.between(saga.getCreatedAt(), saga.getUpdatedAt()));
+                    }
+                    log.info("Recovered stale SFO Saga {} as COMPLETED (flight {} already SCHEDULED)",
+                            saga.getSagaId(), saga.getFlightId());
+                    return;
+                }
+            }
+        }
         if (canResume(saga)) {
             resume(saga);
         } else {
@@ -228,10 +246,28 @@ public class SagaRecoveryService {
 
             if (parsedFlightId != null) {
                 saga.setCurrentStep(SagaStep.COMPENSATE_T1);
-                inOwnTransaction(() -> flightRepository.findById(parsedFlightId).ifPresent(flight -> {
-                    flight.cancel();
-                    flightRepository.save(flight);
-                }));
+                boolean t1Found = inOwnTransaction(() -> {
+                    Optional<ScheduledFlight> opt = flightRepository.findById(parsedFlightId);
+                    if (opt.isEmpty()) {
+                        return false;
+                    }
+                    ScheduledFlight flight = opt.get();
+                    if (flight.getStatus() != FlightStatus.CANCELED) {
+                        flight.cancel();
+                        flightRepository.save(flight);
+                    }
+                    return true;
+                });
+                if (!t1Found) {
+                    // Another replica may hold the PENDING flight before replication reaches this one.
+                    // Never mark COMPENSATED while T1 has not actually been canceled.
+                    saga.setLastError("Flight " + parsedFlightId + " not present on this replica; keeping Saga COMPENSATING");
+                    saga.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
+                    sagaRepository.save(saga);
+                    log.warn("SFO Saga {} cannot cancel T1 on this replica because flight {} is not stored locally yet; leaving COMPENSATING",
+                            saga.getSagaId(), parsedFlightId);
+                    return;
+                }
             }
 
             saga.setStatus(SagaStatus.COMPENSATED);
@@ -256,6 +292,13 @@ public class SagaRecoveryService {
             return;
         }
         stepTx.executeWithoutResult(status -> action.run());
+    }
+
+    private <T> T inOwnTransaction(java.util.function.Supplier<T> action) {
+        if (stepTx == null) {
+            return action.get();
+        }
+        return stepTx.execute(status -> action.get());
     }
 
     private static Long parseFlightId(String raw) {
