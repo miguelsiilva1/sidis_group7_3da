@@ -15,7 +15,11 @@ import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
 import io.github.resilience4j.timelimiter.TimeLimiter;
 import io.github.resilience4j.timelimiter.TimeLimiterConfig;
+import io.micrometer.context.ContextSnapshot;
+import io.micrometer.context.ContextSnapshotFactory;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -51,12 +55,14 @@ import java.util.function.Supplier;
 public class AirportsRoutesResilience {
 
     private static final Logger log = LoggerFactory.getLogger(AirportsRoutesResilience.class);
+    private static final ContextSnapshotFactory CONTEXT_SNAPSHOT_FACTORY = ContextSnapshotFactory.builder().build();
 
     private final CircuitBreaker circuitBreaker;
     private final Retry retry;
     private final TimeLimiter timeLimiter;
     private final Bulkhead bulkhead;
     private final ExecutorService executor;
+    private final ObservationRegistry observationRegistry;
     private final ConcurrentHashMap<String, RouteInfo> lastKnownRoutes = new ConcurrentHashMap<>();
     private final ThreadLocal<Boolean> staleUsedInCurrentRequest = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private final ThreadLocal<Boolean> readRequest = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -74,10 +80,12 @@ public class AirportsRoutesResilience {
             @Value("${aisafe.resilience.airports-routes.timeout-ms:950}") long timeoutMs,
             @Value("${aisafe.resilience.airports-routes.bulkhead.max-concurrent-calls:10}") int maxConcurrentCalls,
             @Value("${aisafe.resilience.airports-routes.bulkhead.max-wait-ms:100}") long maxWaitMs,
-            ObjectProvider<MeterRegistry> meterRegistryProvider) {
+            ObjectProvider<MeterRegistry> meterRegistryProvider,
+            ObjectProvider<ObservationRegistry> observationRegistryProvider) {
         this(retryMaxAttempts, retryInitialWaitMs, retryMultiplier, retryJitter, failureRateThreshold,
                 slidingWindowSize, minimumNumberOfCalls, waitOpenSeconds, timeoutMs, maxConcurrentCalls, maxWaitMs,
-                meterRegistryProvider != null ? meterRegistryProvider.getIfAvailable() : null);
+                meterRegistryProvider != null ? meterRegistryProvider.getIfAvailable() : null,
+                observationRegistryProvider != null ? observationRegistryProvider.getIfAvailable() : null);
     }
 
     public AirportsRoutesResilience(
@@ -86,13 +94,24 @@ public class AirportsRoutesResilience {
             long timeoutMs, int maxConcurrentCalls, long maxWaitMs) {
         this(retryMaxAttempts, retryInitialWaitMs, retryMultiplier, retryJitter, failureRateThreshold,
                 slidingWindowSize, minimumNumberOfCalls, waitOpenSeconds, timeoutMs, maxConcurrentCalls, maxWaitMs,
-                (MeterRegistry) null);
+                (MeterRegistry) null, (ObservationRegistry) null);
     }
 
     AirportsRoutesResilience(
             int retryMaxAttempts, long retryInitialWaitMs, double retryMultiplier, double retryJitter,
             float failureRateThreshold, int slidingWindowSize, int minimumNumberOfCalls, long waitOpenSeconds,
             long timeoutMs, int maxConcurrentCalls, long maxWaitMs, MeterRegistry meterRegistry) {
+        this(retryMaxAttempts, retryInitialWaitMs, retryMultiplier, retryJitter, failureRateThreshold,
+                slidingWindowSize, minimumNumberOfCalls, waitOpenSeconds, timeoutMs, maxConcurrentCalls, maxWaitMs,
+                meterRegistry, null);
+    }
+
+    AirportsRoutesResilience(
+            int retryMaxAttempts, long retryInitialWaitMs, double retryMultiplier, double retryJitter,
+            float failureRateThreshold, int slidingWindowSize, int minimumNumberOfCalls, long waitOpenSeconds,
+            long timeoutMs, int maxConcurrentCalls, long maxWaitMs, MeterRegistry meterRegistry,
+            ObservationRegistry observationRegistry) {
+        this.observationRegistry = observationRegistry;
 
         CircuitBreakerConfig cbConfig = CircuitBreakerConfig.custom()
                 .failureRateThreshold(failureRateThreshold)
@@ -140,15 +159,20 @@ public class AirportsRoutesResilience {
      * through immediately without retry and without tripping the circuit breaker.
      */
     public <T> T execute(Supplier<T> call) {
+        // Propagate Micrometer Observation / OpenTelemetry trace context (so T2 stays in the caller's trace)
+        // along with MDC fields (sagaId, correlationId, nodeId) onto the TimeLimiter virtual thread.
+        ContextSnapshot snapshot = CONTEXT_SNAPSHOT_FACTORY.captureAll();
+        Observation currentObservation = observationRegistry != null ? observationRegistry.getCurrentObservation() : null;
         Map<String, String> mdcContext = MDC.getCopyOfContextMap();
-        Supplier<T> withMdc = () -> {
+        Supplier<T> withContext = () -> {
             Map<String, String> previous = MDC.getCopyOfContextMap();
             if (mdcContext != null) {
                 MDC.setContextMap(mdcContext);
             } else {
                 MDC.clear();
             }
-            try {
+            try (ContextSnapshot.Scope ignored = snapshot.setThreadLocals();
+                 Observation.Scope obsScope = currentObservation != null ? currentObservation.openScope() : null) {
                 return call.get();
             } finally {
                 if (previous != null) {
@@ -159,7 +183,7 @@ public class AirportsRoutesResilience {
             }
         };
         Callable<T> withTimeout = () -> timeLimiter.executeFutureSupplier(
-                () -> CompletableFuture.supplyAsync(withMdc, executor));
+                () -> CompletableFuture.supplyAsync(withContext, executor));
         Callable<T> withBulkhead = Bulkhead.decorateCallable(bulkhead, withTimeout);
         Callable<T> withCircuitBreaker = CircuitBreaker.decorateCallable(circuitBreaker, withBulkhead);
         Callable<T> withRetry = Retry.decorateCallable(retry, withCircuitBreaker);
