@@ -26,12 +26,18 @@ public abstract class SharedDatabase implements AutoCloseable {
     private final TransactionTemplate transactions;
 
     protected SharedDatabase(String name, String migrations, String url, String username, String password) {
+        this(name, migrations, url, username, password, 30_000L);
+    }
+
+    protected SharedDatabase(String name, String migrations, String url, String username, String password,
+                             long connectionTimeoutMs) {
         HikariConfig config = new HikariConfig();
         config.setPoolName(name);
         config.setJdbcUrl(url);
         config.setUsername(username);
         config.setPassword(password);
         config.setMaximumPoolSize(POOL_SIZE);
+        config.setConnectionTimeout(connectionTimeoutMs);
         this.dataSource = new HikariDataSource(config);
         Flyway.configure()
                 .dataSource(dataSource)

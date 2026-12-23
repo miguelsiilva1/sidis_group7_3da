@@ -15,6 +15,6 @@ public class SagaDatabase extends SharedDatabase {
     public SagaDatabase(@Value("${aisafe.saga-store.url}") String url,
                         @Value("${aisafe.saga-store.username}") String username,
                         @Value("${aisafe.saga-store.password}") String password) {
-        super("saga-store", "classpath:db/saga-store", url, username, password);
+        super("saga-store", "classpath:db/saga-store", url, username, password, 3_000L);
     }
 }
