@@ -3,6 +3,7 @@ package aisafe.flights.application;
 import aisafe.fleet.application.Fleet;
 import aisafe.fleet.domain.AircraftConflictException;
 import aisafe.fleet.domain.AircraftInfo;
+import aisafe.fleet.domain.FleetUnavailableException;
 import aisafe.fleet.domain.RouteConflictException;
 import aisafe.fleet.domain.RouteInfo;
 import aisafe.flights.application.SlotReservationPort.SlotReservationResult;
@@ -258,5 +259,63 @@ class ScheduleFlightSagaP3Test {
 
         assertEquals(1, successes.get(), "Exactly one concurrent overlapping Saga must succeed");
         assertEquals(1, conflicts.get(), "The second concurrent overlapping Saga must fail");
+    }
+
+    @Test
+    void lostT2ReplyCompensatesT2IdempotentlyAndCancelsT1() {
+        ScheduledFlightRepository repo = mock(ScheduledFlightRepository.class);
+        FlightsAcrossReplicas across = mock(FlightsAcrossReplicas.class);
+        Fleet fleet = mock(Fleet.class);
+        SagaCompensationPort comp = mock(SagaCompensationPort.class);
+        SagaStatePort state = mock(SagaStatePort.class);
+        SlotReservationPort slots = mock(SlotReservationPort.class);
+
+        when(fleet.findRoute("OPO", "LIS")).thenReturn(Optional.of(activeRoute()));
+        when(fleet.findAircraft("CS-TPA")).thenReturn(Optional.of(availableAircraft()));
+        when(across.findAll()).thenReturn(List.of());
+        when(repo.save(any(ScheduledFlight.class))).thenAnswer(inv -> savedCopy(inv.getArgument(0), 42L));
+        when(slots.reserveSlot("42", "OPO", "LIS", "A320", DEP.toInstant()))
+                .thenThrow(new FleetUnavailableException("reply lost"));
+
+        ScheduleFlightUseCase useCase = new ScheduleFlightUseCase(repo, across, fleet, comp, state, slots);
+
+        assertThrows(FleetUnavailableException.class, () -> useCase.execute(sampleRequest()));
+        InOrder order = inOrder(state, slots);
+        order.verify(state).markSlotPending(anyString());
+        order.verify(slots).reserveSlot("42", "OPO", "LIS", "A320", DEP.toInstant());
+        order.verify(state).markCompensating(anyString(), eq(SagaStep.COMPENSATE_T2), eq("reply lost"));
+        order.verify(slots).releaseSlot("42");
+        order.verify(state).markCompensated(anyString(), eq("reply lost"));
+        verify(fleet, never()).sendFlightToAircraft(any());
+    }
+
+    @Test
+    void lostT3ReplyCompensatesT3ThenT2ThenT1() {
+        ScheduledFlightRepository repo = mock(ScheduledFlightRepository.class);
+        FlightsAcrossReplicas across = mock(FlightsAcrossReplicas.class);
+        Fleet fleet = mock(Fleet.class);
+        SagaCompensationPort comp = mock(SagaCompensationPort.class);
+        SagaStatePort state = mock(SagaStatePort.class);
+        SlotReservationPort slots = mock(SlotReservationPort.class);
+
+        when(fleet.findRoute("OPO", "LIS")).thenReturn(Optional.of(activeRoute()));
+        when(fleet.findAircraft("CS-TPA")).thenReturn(Optional.of(availableAircraft()));
+        when(across.findAll()).thenReturn(List.of());
+        when(repo.save(any(ScheduledFlight.class))).thenAnswer(inv -> savedCopy(inv.getArgument(0), 42L));
+        when(slots.reserveSlot("42", "OPO", "LIS", "A320", DEP.toInstant()))
+                .thenReturn(new SlotReservationResult("RESERVED", "42", "OPO", Instant.parse("2026-12-22T10:00:00Z"), 1, null, "Slot 1"));
+        doThrow(new FleetUnavailableException("T3 reply lost"))
+                .when(fleet).sendFlightToAircraft(argThat(c -> "SCHEDULED".equals(c.status())));
+
+        ScheduleFlightUseCase useCase = new ScheduleFlightUseCase(repo, across, fleet, comp, state, slots);
+
+        assertThrows(FleetUnavailableException.class, () -> useCase.execute(sampleRequest()));
+        InOrder order = inOrder(state, fleet, slots);
+        order.verify(state).markAircraftPending(anyString());
+        order.verify(fleet).sendFlightToAircraft(argThat(c -> "SCHEDULED".equals(c.status())));
+        order.verify(state).markCompensating(anyString(), eq(SagaStep.COMPENSATE_T3), eq("T3 reply lost"));
+        order.verify(fleet).sendFlightToAircraft(argThat(c -> "CANCELED".equals(c.status())));
+        order.verify(slots).releaseSlot("42");
+        order.verify(state).markCompensated(anyString(), eq("T3 reply lost"));
     }
 }

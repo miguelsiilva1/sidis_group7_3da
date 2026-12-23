@@ -27,10 +27,17 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClientException;
 
+import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 @UseCase
 public class ScheduleFlightUseCase {
@@ -43,6 +50,8 @@ public class ScheduleFlightUseCase {
     private final SagaCompensationPort sagaCompensationPort;
     private final SagaStatePort sagaStatePort;
     private final SlotReservationPort slotReservationPort;
+    private final SagaMetricsPort sagaMetrics;
+    private final TransactionTemplate stepTx;
     private final ConcurrentHashMap<String, Object> aircraftLocks = new ConcurrentHashMap<>();
 
     @Autowired
@@ -51,10 +60,14 @@ public class ScheduleFlightUseCase {
                                  Fleet fleet,
                                  SagaCompensationPort sagaCompensationPort,
                                  ObjectProvider<SagaStatePort> sagaStatePortProvider,
-                                 ObjectProvider<SlotReservationPort> slotReservationPortProvider) {
+                                 ObjectProvider<SlotReservationPort> slotReservationPortProvider,
+                                 ObjectProvider<PlatformTransactionManager> transactionManagerProvider,
+                                 ObjectProvider<SagaMetricsPort> sagaMetricsProvider) {
         this(scheduledFlightRepository, flightsAcrossReplicas, fleet, sagaCompensationPort,
                 sagaStatePortProvider != null ? sagaStatePortProvider.getIfAvailable() : null,
-                slotReservationPortProvider != null ? slotReservationPortProvider.getIfAvailable() : null);
+                slotReservationPortProvider != null ? slotReservationPortProvider.getIfAvailable() : null,
+                transactionManagerProvider != null ? transactionManagerProvider.getIfAvailable() : null,
+                sagaMetricsProvider != null ? sagaMetricsProvider.getIfAvailable() : null);
     }
 
     public ScheduleFlightUseCase(ScheduledFlightRepository scheduledFlightRepository,
@@ -62,7 +75,7 @@ public class ScheduleFlightUseCase {
                                  Fleet fleet,
                                  SagaCompensationPort sagaCompensationPort) {
         this(scheduledFlightRepository, flightsAcrossReplicas, fleet, sagaCompensationPort,
-                (SagaStatePort) null, (SlotReservationPort) null);
+                (SagaStatePort) null, (SlotReservationPort) null, (PlatformTransactionManager) null, (SagaMetricsPort) null);
     }
 
     ScheduleFlightUseCase(ScheduledFlightRepository scheduledFlightRepository,
@@ -71,14 +84,40 @@ public class ScheduleFlightUseCase {
                           SagaCompensationPort sagaCompensationPort,
                           SagaStatePort sagaStatePort,
                           SlotReservationPort slotReservationPort) {
+        this(scheduledFlightRepository, flightsAcrossReplicas, fleet, sagaCompensationPort,
+                sagaStatePort, slotReservationPort, null, null);
+    }
+
+    ScheduleFlightUseCase(ScheduledFlightRepository scheduledFlightRepository,
+                          FlightsAcrossReplicas flightsAcrossReplicas,
+                          Fleet fleet,
+                          SagaCompensationPort sagaCompensationPort,
+                          SagaStatePort sagaStatePort,
+                          SlotReservationPort slotReservationPort,
+                          PlatformTransactionManager transactionManager,
+                          SagaMetricsPort sagaMetrics) {
         this.scheduledFlightRepository = scheduledFlightRepository;
         this.flightsAcrossReplicas = flightsAcrossReplicas;
         this.fleet = fleet;
         this.sagaCompensationPort = sagaCompensationPort;
         this.sagaStatePort = sagaStatePort;
         this.slotReservationPort = slotReservationPort;
+        this.sagaMetrics = sagaMetrics;
+        if (transactionManager != null) {
+            TransactionTemplate tx = new TransactionTemplate(transactionManager);
+            tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            this.stepTx = tx;
+        } else {
+            this.stepTx = null;
+        }
     }
 
+    /**
+     * Runs outside any enclosing transaction so each local step commits on its own: the PENDING
+     * flight created in T1 is visible immediately while T2, T3 and C5 run over the broker, and a
+     * failure in a later step compensates T1 with CANCELED rather than rolling it back silently.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public FlightResponse execute(ScheduleFlightRequest request) {
         String sagaId = UUID.randomUUID().toString();
         try (MDC.MDCCloseable ignored = MDC.putCloseable("sagaId", sagaId)) {
@@ -120,58 +159,75 @@ public class ScheduleFlightUseCase {
             throw new AircraftIncompatibilityException("Route distance exceeds aircraft maximum range.");
         }
 
-        // T1 (compensable): isolation countermeasures (per-aircraft guard + overlap check against
-        // both scheduled flights and in-progress Sagas + semantic lock in PENDING state).
+        // T1 (compensable): committed in its own transaction so PENDING is visible immediately.
+        // Isolation countermeasures: per-aircraft lock + overlap check against both scheduled
+        // flights and in-progress Sagas + semantic lock in PENDING state.
         ScheduledFlight saved;
         Object lock = aircraftLocks.computeIfAbsent(aircraftId, k -> new Object());
         synchronized (lock) {
-            boolean overlappingFlight = flightsAcrossReplicas.findAll().stream()
-                    .map(Versioned::value)
-                    .filter(f -> f.getAircraftRegistrationNumber().getNumber().equalsIgnoreCase(aircraftId))
-                    .filter(f -> f.getStatus() != FlightStatus.CANCELED)
-                    .anyMatch(f -> f.getDepartureDateTime().isBefore(request.arrivalDateTime())
-                            && f.getArrivalDateTime().isAfter(request.departureDateTime()));
-            boolean overlappingSaga = sagaStatePort != null && sagaStatePort.hasOverlappingInProgressSaga(
-                    aircraftId, request.departureDateTime(), request.arrivalDateTime());
-            if (overlappingFlight || overlappingSaga) {
-                throw new AircraftUnavailableException(aircraftId);
-            }
+            saved = inOwnTransaction(() -> {
+                boolean overlappingFlight = flightsAcrossReplicas.findAll().stream()
+                        .map(Versioned::value)
+                        .filter(f -> f.getAircraftRegistrationNumber().getNumber().equalsIgnoreCase(aircraftId))
+                        .filter(f -> f.getStatus() != FlightStatus.CANCELED)
+                        .anyMatch(f -> f.getDepartureDateTime().isBefore(request.arrivalDateTime())
+                                && f.getArrivalDateTime().isAfter(request.departureDateTime()));
+                boolean overlappingSaga = sagaStatePort != null && sagaStatePort.hasOverlappingInProgressSaga(
+                        aircraftId, request.departureDateTime(), request.arrivalDateTime());
+                if (overlappingFlight || overlappingSaga) {
+                    throw new AircraftUnavailableException(aircraftId);
+                }
 
-            RegistrationNumber regNum = new RegistrationNumber(aircraftId);
-            ScheduledFlight scheduledFlight = new ScheduledFlight(
-                    request.departureDateTime(),
-                    request.arrivalDateTime(),
-                    FlightStatus.PENDING,
-                    new IataCode(origin),
-                    new IataCode(destination),
-                    regNum
-            );
-            saved = scheduledFlightRepository.save(scheduledFlight);
-            if (sagaStatePort != null) {
-                sagaStatePort.startSaga(sagaId, String.valueOf(saved.getId()), aircraftId, aircraft.model(),
-                        origin, destination, saved.getDepartureDateTime(), saved.getArrivalDateTime());
-            }
+                RegistrationNumber regNum = new RegistrationNumber(aircraftId);
+                ScheduledFlight scheduledFlight = new ScheduledFlight(
+                        request.departureDateTime(),
+                        request.arrivalDateTime(),
+                        FlightStatus.PENDING,
+                        new IataCode(origin),
+                        new IataCode(destination),
+                        regNum
+                );
+                ScheduledFlight persisted = scheduledFlightRepository.save(scheduledFlight);
+                if (sagaStatePort != null) {
+                    sagaStatePort.startSaga(sagaId, String.valueOf(persisted.getId()), aircraftId, aircraft.model(),
+                            origin, destination, persisted.getDepartureDateTime(), persisted.getArrivalDateTime());
+                }
+                if (sagaMetrics != null) {
+                    sagaMetrics.recordStarted();
+                }
+                return persisted;
+            });
         }
 
+        long sagaStartNanos = System.nanoTime();
         String flightId = String.valueOf(saved.getId());
-        boolean slotReserved = false;
+        boolean slotAttempted = false;
 
         // T2 (compensable): Airports & Routes — verify route, airport certifications and reserve departure slot.
+        // Record intent BEFORE sending so a lost reply or crash triggers idempotent releaseSlot.
         if (slotReservationPort != null) {
+            slotAttempted = true;
+            if (sagaStatePort != null) {
+                sagaStatePort.markSlotPending(sagaId);
+            }
             try {
                 SlotReservationResult slot = slotReservationPort.reserveSlot(
                         flightId, origin, destination, aircraft.model(), saved.getDepartureDateTime().toInstant());
                 if (!slot.isReserved()) {
                     String reason = slot.detail() != null ? slot.detail() : "Slot reservation rejected: " + slot.reason();
-                    compensateT1(sagaId, saved, reason);
+                    if (sagaStatePort != null) {
+                        sagaStatePort.markSlotRejected(sagaId, reason);
+                    }
+                    compensateT1(sagaId, saved, reason, sagaStartNanos);
                     throw new RouteConflictException(reason);
                 }
-                slotReserved = true;
                 if (sagaStatePort != null) {
                     sagaStatePort.markSlotReserved(sagaId, slot);
                 }
             } catch (FleetUnavailableException e) {
-                compensateT1(sagaId, saved, e.getMessage());
+                // Outcome is unknown (reply may have been lost after reserving): compensate idempotently.
+                compensateT2(sagaId, flightId, true, e.getMessage());
+                compensateT1(sagaId, saved, e.getMessage(), sagaStartNanos);
                 throw e;
             }
         }
@@ -187,19 +243,28 @@ public class ScheduleFlightUseCase {
                 saved.getVersion() != null ? saved.getVersion() : 1L
         );
 
-        // T3 (compensable/pivot): reserve aircraft instance in aircraft-maintenance (C4).
+        // T3 (compensable): reserve aircraft instance in aircraft-maintenance (C4).
+        // Record intent BEFORE sending so a lost reply or crash triggers idempotent cancellation.
+        if (sagaStatePort != null) {
+            sagaStatePort.markAircraftPending(sagaId);
+        }
         try {
             fleet.sendFlightToAircraft(copy);
             if (sagaStatePort != null) {
                 sagaStatePort.markAircraftReserved(sagaId);
             }
         } catch (FleetConflictException e) {
-            compensateT2(sagaId, flightId, slotReserved, e.getMessage());
-            compensateT1(sagaId, saved, e.getMessage());
+            if (sagaStatePort != null) {
+                sagaStatePort.markAircraftRejected(sagaId, e.getMessage());
+            }
+            compensateT2(sagaId, flightId, slotAttempted, e.getMessage());
+            compensateT1(sagaId, saved, e.getMessage(), sagaStartNanos);
             throw new AircraftUnavailableException(aircraftId);
         } catch (FleetUnavailableException e) {
-            compensateT2(sagaId, flightId, slotReserved, e.getMessage());
-            compensateT1(sagaId, saved, e.getMessage());
+            // Outcome is unknown (reply may have been lost after reserving): compensate T3, T2 and T1.
+            compensateAircraftMaintenance(sagaId, saved, copy, e.getMessage());
+            compensateT2(sagaId, flightId, slotAttempted, e.getMessage());
+            compensateT1(sagaId, saved, e.getMessage(), sagaStartNanos);
             throw e;
         }
 
@@ -208,38 +273,48 @@ public class ScheduleFlightUseCase {
             fleet.sendFlightToRoutes(copy);
         } catch (FleetConflictException e) {
             compensateAircraftMaintenance(sagaId, saved, copy, e.getMessage());
-            compensateT2(sagaId, flightId, slotReserved, e.getMessage());
-            compensateT1(sagaId, saved, e.getMessage());
+            compensateT2(sagaId, flightId, slotAttempted, e.getMessage());
+            compensateT1(sagaId, saved, e.getMessage(), sagaStartNanos);
             throw new RouteConflictException("Route " + origin + " -> " + destination + " is unavailable or inactive.");
         } catch (FleetUnavailableException e) {
             compensateAircraftMaintenance(sagaId, saved, copy, e.getMessage());
-            compensateT2(sagaId, flightId, slotReserved, e.getMessage());
-            compensateT1(sagaId, saved, e.getMessage());
+            compensateT2(sagaId, flightId, slotAttempted, e.getMessage());
+            compensateT1(sagaId, saved, e.getMessage(), sagaStartNanos);
             throw e;
         }
 
-        // T4 (retriable): mark flight operation SCHEDULED and complete Saga.
-        saved.markScheduled();
-        saved = scheduledFlightRepository.save(saved);
+        // T4 (retriable): mark flight operation SCHEDULED in its own transaction and complete Saga.
+        ScheduledFlight scheduled = inOwnTransaction(() -> {
+            saved.markScheduled();
+            return scheduledFlightRepository.save(saved);
+        });
         if (sagaStatePort != null) {
             sagaStatePort.markCompleted(sagaId);
         }
-        return FlightResponse.from(saved);
+        if (sagaMetrics != null) {
+            sagaMetrics.recordCompleted(Duration.ofNanos(System.nanoTime() - sagaStartNanos));
+        }
+        return FlightResponse.from(scheduled);
     }
 
-    private void compensateT1(String sagaId, ScheduledFlight saved, String reason) {
+    private void compensateT1(String sagaId, ScheduledFlight saved, String reason, long sagaStartNanos) {
         if (sagaStatePort != null) {
             sagaStatePort.markCompensating(sagaId, SagaStep.COMPENSATE_T1, reason);
         }
-        saved.cancel();
-        scheduledFlightRepository.save(saved);
+        inOwnTransaction(() -> {
+            saved.cancel();
+            return scheduledFlightRepository.save(saved);
+        });
         if (sagaStatePort != null) {
             sagaStatePort.markCompensated(sagaId, reason);
         }
+        if (sagaMetrics != null) {
+            sagaMetrics.recordCompensated(Duration.ofNanos(System.nanoTime() - sagaStartNanos));
+        }
     }
 
-    private void compensateT2(String sagaId, String flightId, boolean slotReserved, String reason) {
-        if (!slotReserved || slotReservationPort == null) {
+    private void compensateT2(String sagaId, String flightId, boolean slotAttempted, String reason) {
+        if (!slotAttempted || slotReservationPort == null) {
             return;
         }
         if (sagaStatePort != null) {
@@ -248,7 +323,7 @@ public class ScheduleFlightUseCase {
         try {
             slotReservationPort.releaseSlot(flightId);
         } catch (FleetUnavailableException | RestClientException e) {
-            // SagaRecoveryService retries any Saga still holding a reserved slot
+            // SagaRecoveryService retries any Saga still holding a reserved/pending slot
             log.warn("Could not release slot for flight {} immediately during compensation of Saga {}: {}",
                     flightId, sagaId, e.getMessage());
         }
@@ -274,5 +349,12 @@ public class ScheduleFlightUseCase {
         } catch (FleetUnavailableException | RestClientException e) {
             sagaCompensationPort.recordFailedCompensation(canceledCopy, "AIRCRAFT", e.getMessage());
         }
+    }
+
+    private <T> T inOwnTransaction(Supplier<T> action) {
+        if (stepTx == null) {
+            return action.get();
+        }
+        return stepTx.execute(status -> action.get());
     }
 }
