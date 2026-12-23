@@ -7,9 +7,10 @@
   },
   "variable": [
     { "key": "saga_day", "value": "2027-03-15" },
-    { "key": "saga_aircraft", "value": "CS-TPA" },
+    { "key": "saga_aircraft", "value": "CS-TKA" },
     { "key": "saga_origin", "value": "OPO" },
-    { "key": "saga_dest", "value": "LIS" }
+    { "key": "saga_dest", "value": "LIS" },
+    { "key": "flight_ops_mgmt", "value": "http://localhost:9090" }
   ],
   "item": [
     {
@@ -81,7 +82,7 @@
               "mode": "raw",
               "raw": "{\n  \"aircraftId\": \"{{saga_aircraft}}\",\n  \"originIataCode\": \"{{saga_origin}}\",\n  \"destinationIataCode\": \"{{saga_dest}}\",\n  \"departureDateTime\": \"{{saga_day}}T06:00:00Z\",\n  \"arrivalDateTime\": \"{{saga_day}}T07:00:00Z\"\n}"
             },
-            "url": "{{flight_ops}}/api/v3/flights"
+            "url": "https://{{fo_vip}}/api/v3/flights"
           }
         },
         {
@@ -106,7 +107,7 @@
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{planner_token}}" }],
-            "url": "{{flight_ops}}/api/v2/flights?aircraftId={{saga_aircraft}}"
+            "url": "https://{{fo_vip}}/api/v2/flights?aircraftId={{saga_aircraft}}"
           }
         }
       ]
@@ -114,6 +115,27 @@
     {
       "name": "2. Isolation & Compensation",
       "item": [
+        {
+          "name": "FLIGHT_PLANNER cannot call /api/v2/flights/import - Expect 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Forbidden (403)', () => pm.response.to.have.status(403));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{planner_token}}" }
+            ],
+            "url": "https://{{fo_vip}}/api/v2/flights/import"
+          }
+        },
         {
           "name": "Overlapping window on same aircraft - Expect 409",
           "event": [
@@ -137,7 +159,7 @@
               "mode": "raw",
               "raw": "{\n  \"aircraftId\": \"{{saga_aircraft}}\",\n  \"originIataCode\": \"{{saga_origin}}\",\n  \"destinationIataCode\": \"{{saga_dest}}\",\n  \"departureDateTime\": \"{{saga_day}}T06:30:00Z\",\n  \"arrivalDateTime\": \"{{saga_day}}T07:30:00Z\"\n}"
             },
-            "url": "{{flight_ops}}/api/v3/flights"
+            "url": "https://{{fo_vip}}/api/v3/flights"
           }
         },
         {
@@ -163,7 +185,7 @@
               "mode": "raw",
               "raw": "{\n  \"aircraftId\": \"{{saga_aircraft}}\",\n  \"originIataCode\": \"OPO\",\n  \"destinationIataCode\": \"ZZZ\",\n  \"departureDateTime\": \"{{saga_day}}T08:00:00Z\",\n  \"arrivalDateTime\": \"{{saga_day}}T09:00:00Z\"\n}"
             },
-            "url": "{{flight_ops}}/api/v3/flights"
+            "url": "https://{{fo_vip}}/api/v3/flights"
           }
         }
       ]
@@ -192,7 +214,7 @@
               "mode": "raw",
               "raw": "{\n  \"aircraftId\": \"{{saga_aircraft}}\",\n  \"originIataCode\": \"{{saga_origin}}\",\n  \"destinationIataCode\": \"{{saga_dest}}\",\n  \"departureDateTime\": \"{{saga_day}}T10:00:00Z\",\n  \"arrivalDateTime\": \"{{saga_day}}T11:00:00Z\"\n}"
             },
-            "url": "{{flight_ops}}/api/v3/flights"
+            "url": "https://{{fo_vip}}/api/v3/flights"
           }
         },
         {
@@ -216,7 +238,7 @@
               "mode": "raw",
               "raw": "{\n  \"aircraftId\": \"{{saga_aircraft}}\",\n  \"originIataCode\": \"{{saga_origin}}\",\n  \"destinationIataCode\": \"{{saga_dest}}\",\n  \"departureDateTime\": \"{{saga_day}}T13:00:00Z\",\n  \"arrivalDateTime\": \"{{saga_day}}T14:00:00Z\"\n}"
             },
-            "url": "{{flight_ops}}/api/v3/flights"
+            "url": "https://{{fo_vip}}/api/v3/flights"
           }
         },
         {
@@ -240,7 +262,7 @@
               "mode": "raw",
               "raw": "{\n  \"aircraftId\": \"{{saga_aircraft}}\",\n  \"originIataCode\": \"{{saga_origin}}\",\n  \"destinationIataCode\": \"{{saga_dest}}\",\n  \"departureDateTime\": \"{{saga_day}}T16:00:00Z\",\n  \"arrivalDateTime\": \"{{saga_day}}T17:00:00Z\"\n}"
             },
-            "url": "{{flight_ops}}/api/v3/flights"
+            "url": "https://{{fo_vip}}/api/v3/flights"
           }
         },
         {
@@ -266,13 +288,13 @@
               "mode": "raw",
               "raw": "{\n  \"aircraftId\": \"{{saga_aircraft}}\",\n  \"originIataCode\": \"{{saga_origin}}\",\n  \"destinationIataCode\": \"{{saga_dest}}\",\n  \"departureDateTime\": \"{{saga_day}}T19:00:00Z\",\n  \"arrivalDateTime\": \"{{saga_day}}T20:00:00Z\"\n}"
             },
-            "url": "{{flight_ops}}/api/v3/flights"
+            "url": "https://{{fo_vip}}/api/v3/flights"
           }
         }
       ]
     },
     {
-      "name": "4. Observability Metrics",
+      "name": "4. Observability Metrics (optional — requires port-forward to :9090)",
       "item": [
         {
           "name": "Prometheus metrics on flight-ops management port",
