@@ -60,7 +60,7 @@ public class SecurityConfig {
                         // Internal routes used by other services and peers, with their own token (Client Credentials).
                         .requestMatchers("/internal/**").hasRole("SERVICE")
                         // WP #3A/3B - Flights (v2 at /api/flights and /api/v2/flights, v3 at /api/v3/flights)
-                        .requestMatchers(HttpMethod.POST, "/api/flights/import").hasRole("BACKOFFICE_OPERATOR") // US225 (BONUS)
+                        .requestMatchers(HttpMethod.POST, "/api/flights/import", "/api/v2/flights/import").hasRole("BACKOFFICE_OPERATOR") // US225 (BONUS)
                         .requestMatchers(HttpMethod.POST, "/api/flights", "/api/v2/flights", "/api/v3/flights").hasRole("ATCC") // US212
                         .requestMatchers(HttpMethod.GET, "/api/flights", "/api/v2/flights", "/api/v3/flights").hasAnyRole("ATCC", "AUDITOR") // US213
                         .requestMatchers(HttpMethod.GET, "/api/flights/reports/utilization").hasAnyRole("BACKOFFICE_OPERATOR", "AUDITOR") // US229 (BONUS)
