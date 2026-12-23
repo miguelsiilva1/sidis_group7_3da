@@ -1,5 +1,7 @@
 package aisafe.flights.infrastructure.persistence.jpa;
 
+import aisafe.flights.domain.AircraftUnavailableException;
+import aisafe.flights.domain.FlightStatus;
 import aisafe.flights.domain.RegistrationNumber;
 import aisafe.flights.domain.ScheduledFlight;
 import aisafe.flights.domain.ScheduledFlightRepository;
@@ -70,14 +72,29 @@ public class ScheduledFlightJpaRepository implements ScheduledFlightRepository {
 
     @Override
     public ScheduledFlight save(ScheduledFlight flight) {
-        Optional<ScheduledFlightJpaEntity> existing = Optional.empty();
-        if (flight.getId() != null) {
-            existing = springRepo.findByFlightId(flight.getId());
-        }
-        if (existing.isEmpty()) {
-            existing = springRepo.findByAircraftRegistrationAndDepartureDateTime(
+        Optional<ScheduledFlightJpaEntity> existing;
+        if (flight.getId() == null) {
+            Optional<ScheduledFlightJpaEntity> sameSlot = springRepo.findByAircraftRegistrationAndDepartureDateTime(
                     flight.getAircraftRegistrationNumber().getNumber(),
                     flight.getDepartureDateTime());
+            if (sameSlot.isPresent() && sameSlot.get().getStatus() != FlightStatus.CANCELED) {
+                throw new AircraftUnavailableException(flight.getAircraftRegistrationNumber().getNumber());
+            }
+            existing = sameSlot;
+        } else {
+            existing = springRepo.findByFlightId(flight.getId());
+            if (existing.isEmpty()) {
+                Optional<ScheduledFlightJpaEntity> sameSlot = springRepo.findByAircraftRegistrationAndDepartureDateTime(
+                        flight.getAircraftRegistrationNumber().getNumber(),
+                        flight.getDepartureDateTime());
+                if (sameSlot.isPresent()
+                        && sameSlot.get().getStatus() != FlightStatus.CANCELED
+                        && flight.getStatus() == FlightStatus.CANCELED) {
+                    // Do not let a different canceled flight overwrite an active flight sharing the same slot.
+                    return ScheduledFlightMapper.toDomain(sameSlot.get());
+                }
+                existing = sameSlot;
+            }
         }
 
         if (existing.isPresent()) {
