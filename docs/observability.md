@@ -16,8 +16,8 @@ AISafe dashboard.
 | Request rate, error rate, p50, p95 and p99 per service | Prometheus reads them from the entry (Envoy), which every request passes through, from clients and between services | Done |
 | Depth of each queue | Prometheus reads them from RabbitMQ (`/metrics/detailed`) | Done |
 | Logs of every pod | Fluent Bit on each node sends them to Loki; the box at the top of the dashboard searches them by correlation id, trace id, Saga id or any text | Done |
-| Sagas and circuit breakers | Prometheus asks each replica (`:9090/actuator/prometheus`) | The services do not publish them yet |
-| Traces | Jaeger receives OTLP; in Loki, a line in JSON with a trace id links to its trace | The services do not send them yet |
+| Sagas and circuit breakers | Prometheus asks each replica (`:9090/actuator/prometheus`) | Done |
+| Traces | Jaeger receives OTLP; in Loki, a line in JSON with a trace id links to its trace | Done |
 
 ## What the services have to provide
 

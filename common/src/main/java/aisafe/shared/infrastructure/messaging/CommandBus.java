@@ -8,6 +8,7 @@ import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -37,8 +38,16 @@ public class CommandBus {
     @Autowired
     public CommandBus(ConnectionFactory connectionFactory, ObjectMapper objectMapper,
                       @Value("${spring.application.name}") String service,
-                      @Value("${aisafe.commands.timeout-ms:5000}") long timeoutMs) {
-        this(replyTemplate(connectionFactory, timeoutMs), objectMapper, service, timeoutMs, connectionFactory.getUsername());
+                      @Value("${aisafe.commands.timeout-ms:5000}") long timeoutMs,
+                      ApplicationContext applicationContext) {
+        this(replyTemplate(connectionFactory, timeoutMs, applicationContext),
+                objectMapper, service, timeoutMs, connectionFactory.getUsername());
+    }
+
+    public CommandBus(ConnectionFactory connectionFactory, ObjectMapper objectMapper,
+                      String service, long timeoutMs) {
+        this(replyTemplate(connectionFactory, timeoutMs, null), objectMapper, service, timeoutMs,
+                connectionFactory.getUsername());
     }
 
     CommandBus(RabbitTemplate rabbit, ObjectMapper objectMapper, String service, long timeoutMs, String user) {
@@ -50,9 +59,15 @@ public class CommandBus {
     }
 
     /** A template of its own: the answer is awaited for as long as the command lives in the queue. */
-    private static RabbitTemplate replyTemplate(ConnectionFactory connectionFactory, long timeoutMs) {
+    private static RabbitTemplate replyTemplate(ConnectionFactory connectionFactory, long timeoutMs,
+                                                ApplicationContext applicationContext) {
         RabbitTemplate template = new RabbitTemplate(connectionFactory);
         template.setReplyTimeout(timeoutMs);
+        // Propagate W3C trace context (traceparent) over AMQP headers for distributed tracing (WP2).
+        if (applicationContext != null) {
+            template.setApplicationContext(applicationContext);
+            template.setObservationEnabled(true);
+        }
         return template;
     }
 
