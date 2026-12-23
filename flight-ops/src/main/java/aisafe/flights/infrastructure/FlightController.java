@@ -23,9 +23,22 @@ import java.util.List;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 
 @RestController
-@RequestMapping("/api/flights")
-@Tag(name = "Flights", description = "Scheduled Flight Management - WP#3B")
+@RequestMapping({"/api/flights", "/api/v2/flights"})
+@Tag(name = "Flights", description = "Scheduled Flight Management - WP#3B (v2, deprecated in favour of /api/v3/flights)")
 public class FlightController {
+
+    public static final String DEPRECATION_HEADER = "Deprecation";
+    public static final String SUNSET_HEADER = "Sunset";
+    public static final String SUNSET_DATE = "Wed, 30 Jun 2027 23:59:59 GMT";
+    public static final String SUCCESSOR_LINK = "</api/v3/flights>; rel=\"successor-version\"";
+
+    private static <T> ResponseEntity<T> deprecated(ResponseEntity.BodyBuilder builder, T body) {
+        return builder
+                .header(DEPRECATION_HEADER, "true")
+                .header(SUNSET_HEADER, SUNSET_DATE)
+                .header("Link", SUCCESSOR_LINK)
+                .body(body);
+    }
 
     private final ScheduleFlightUseCase scheduleFlight;
     private final ViewScheduledFlightsByAircraftUseCase viewScheduledFlightsByAircraft;
@@ -56,7 +69,7 @@ public class FlightController {
     public ResponseEntity<EntityModel<FlightResponse>> scheduleFlight(
             @Valid @RequestBody ScheduleFlightRequest request) {
         FlightResponse response = scheduleFlight.execute(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(toModel(response));
+        return deprecated(ResponseEntity.status(HttpStatus.CREATED), toModel(response));
     }
 
     @Operation(summary = "View scheduled flights by aircraft", description = "Lists scheduled flights for a specific aircraft. (US213)")
@@ -71,7 +84,7 @@ public class FlightController {
         List<EntityModel<FlightResponse>> flights = viewScheduledFlightsByAircraft.execute(aircraftId).stream()
                 .map(this::toModel)
                 .toList();
-        return ResponseEntity.ok(CollectionModel.of(flights,
+        return deprecated(ResponseEntity.ok(), CollectionModel.of(flights,
                 linkTo(methodOn(FlightController.class).getScheduledFlightsByAircraft(aircraftId)).withSelfRel()));
     }
 
