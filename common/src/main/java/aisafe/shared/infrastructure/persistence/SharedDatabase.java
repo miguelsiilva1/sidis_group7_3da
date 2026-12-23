@@ -21,6 +21,14 @@ public abstract class SharedDatabase implements AutoCloseable {
     /** Three replicas share one small PostgreSQL: a few connections each are enough. */
     private static final int POOL_SIZE = 5;
 
+    /**
+     * How long to wait for a connection before failing. Hikari's default is 30 s: with the database
+     * down, each request (a T3 command) then held its thread that long and was answered after its
+     * sender had given up (failure experiment F2). A PostgreSQL on the same network connects in
+     * milliseconds; 1 s fails well within the 5 s a command waits for its answer.
+     */
+    private static final long CONNECTION_TIMEOUT_MS = 1000;
+
     private final HikariDataSource dataSource;
     private final JdbcClient jdbc;
     private final TransactionTemplate transactions;
@@ -32,6 +40,7 @@ public abstract class SharedDatabase implements AutoCloseable {
         config.setUsername(username);
         config.setPassword(password);
         config.setMaximumPoolSize(POOL_SIZE);
+        config.setConnectionTimeout(CONNECTION_TIMEOUT_MS);
         this.dataSource = new HikariDataSource(config);
         Flyway.configure()
                 .dataSource(dataSource)
