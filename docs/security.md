@@ -150,8 +150,12 @@ listed needs a valid token, except health and the API documentation (`/v3/api-do
 | `/internal/replicas/**` |  |  |  |  |  |  |  |  | ✓ |
 | `/internal/**` |  |  |  |  |  |  |  |  | ✓ |
 | `POST /api/flights/import` | ✓ |  |  |  |  | ✓ |  |  |  |
-| `POST /api/flights` | ✓ | ✓ |  |  | ✓ |  |  |  |  |
-| `GET /api/flights` | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  |
+| `POST /api/flights` (v2, deprecated) | ✓ | ✓ |  |  | ✓ |  |  |  |  |
+| `POST /api/v2/flights` (deprecated) | ✓ | ✓ |  |  | ✓ |  |  |  |  |
+| `POST /api/v3/flights` | ✓ | ✓ |  |  | ✓ |  |  |  |  |
+| `GET /api/flights` (v2, deprecated) | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  |
+| `GET /api/v2/flights` (deprecated) | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  |
+| `GET /api/v3/flights` | ✓ | ✓ |  | ✓ | ✓ |  |  |  |  |
 | `GET /api/flights/reports/utilization` | ✓ |  |  | ✓ |  | ✓ |  |  |  |
 
 aircraft-maintenance does not map FLIGHT_PLANNER, MAINTENANCE_ENGINEER and AUDITOR yet:

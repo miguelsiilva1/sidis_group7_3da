@@ -52,17 +52,17 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error").permitAll()
-                        .requestMatchers("/actuator/health/**", "/readyz").permitAll()
+                        .requestMatchers("/actuator/health/**", "/actuator/prometheus", "/readyz").permitAll()
                         .requestMatchers("/h2-console/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // Replication between replicas of this service: only the replicas themselves (role SERVICE).
                         .requestMatchers("/internal/replicas/**").hasRole("SERVICE")
                         // Internal routes used by other services and peers, with their own token (Client Credentials).
                         .requestMatchers("/internal/**").hasRole("SERVICE")
-                        // WP #3A/3B - Flights
+                        // WP #3A/3B - Flights (v2 at /api/flights and /api/v2/flights, v3 at /api/v3/flights)
                         .requestMatchers(HttpMethod.POST, "/api/flights/import").hasRole("BACKOFFICE_OPERATOR") // US225 (BONUS)
-                        .requestMatchers(HttpMethod.POST, "/api/flights").hasRole("ATCC") // US212
-                        .requestMatchers(HttpMethod.GET, "/api/flights").hasAnyRole("ATCC", "AUDITOR") // US213
+                        .requestMatchers(HttpMethod.POST, "/api/flights", "/api/v2/flights", "/api/v3/flights").hasRole("ATCC") // US212
+                        .requestMatchers(HttpMethod.GET, "/api/flights", "/api/v2/flights", "/api/v3/flights").hasAnyRole("ATCC", "AUDITOR") // US213
                         .requestMatchers(HttpMethod.GET, "/api/flights/reports/utilization").hasAnyRole("BACKOFFICE_OPERATOR", "AUDITOR") // US229 (BONUS)
                         .anyRequest().authenticated()
                 )

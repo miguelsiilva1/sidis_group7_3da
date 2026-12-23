@@ -55,6 +55,15 @@ public class SagaStateService implements SagaStatePort {
     }
 
     @Override
+    public void markSlotPending(String sagaId) {
+        repository.findById(sagaId).ifPresent(entity -> {
+            entity.setT2SlotReserved(true);
+            entity.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
+            repository.save(entity);
+        });
+    }
+
+    @Override
     public void markSlotReserved(String sagaId, SlotReservationResult slot) {
         repository.findById(sagaId).ifPresent(entity -> {
             entity.setT2SlotReserved(true);
@@ -68,10 +77,39 @@ public class SagaStateService implements SagaStatePort {
     }
 
     @Override
+    public void markSlotRejected(String sagaId, String reason) {
+        repository.findById(sagaId).ifPresent(entity -> {
+            entity.setT2SlotReserved(false);
+            entity.setLastError(truncate(reason));
+            entity.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
+            repository.save(entity);
+        });
+    }
+
+    @Override
+    public void markAircraftPending(String sagaId) {
+        repository.findById(sagaId).ifPresent(entity -> {
+            entity.setT3AircraftReserved(true);
+            entity.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
+            repository.save(entity);
+        });
+    }
+
+    @Override
     public void markAircraftReserved(String sagaId) {
         repository.findById(sagaId).ifPresent(entity -> {
             entity.setT3AircraftReserved(true);
             entity.setCurrentStep(SagaStep.T3_AIRCRAFT_RESERVED);
+            entity.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
+            repository.save(entity);
+        });
+    }
+
+    @Override
+    public void markAircraftRejected(String sagaId, String reason) {
+        repository.findById(sagaId).ifPresent(entity -> {
+            entity.setT3AircraftReserved(false);
+            entity.setLastError(truncate(reason));
             entity.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
             repository.save(entity);
         });

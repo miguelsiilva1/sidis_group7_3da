@@ -1,6 +1,7 @@
 package aisafe.flightops.infrastructure.saga;
 
 import aisafe.fleet.application.Fleet;
+import aisafe.fleet.domain.RouteConflictException;
 import aisafe.flights.application.SlotReservationPort;
 import aisafe.flights.domain.FlightStatus;
 import aisafe.flights.domain.IataCode;
@@ -103,5 +104,60 @@ class SagaRecoveryServiceTest {
         assertEquals(SagaStep.COMPENSATE_T2, saga.getCurrentStep());
         assertEquals("broker down", saga.getLastError());
         verify(sagaRepo, times(2)).save(saga); // claimed, then the failure
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void resumesSagaForwardWhenT2AndT3AlreadySucceeded() {
+        SagaInstanceRepository sagaRepo = mock(SagaInstanceRepository.class);
+        ScheduledFlightRepository flightRepo = mock(ScheduledFlightRepository.class);
+        Fleet fleet = mock(Fleet.class);
+        SlotReservationPort slots = mock(SlotReservationPort.class);
+        ObjectProvider<SlotReservationPort> slotProvider = mock(ObjectProvider.class);
+        when(slotProvider.getIfAvailable()).thenReturn(slots);
+
+        SagaInstance saga = staleSaga();
+        ScheduledFlight flight = new ScheduledFlight(
+                42L, saga.getDepartureDateTime(), saga.getArrivalDateTime(),
+                FlightStatus.PENDING, new IataCode("OPO"), new IataCode("LIS"),
+                new RegistrationNumber("CS-TPA"), 1L);
+        when(flightRepo.findById(42L)).thenReturn(Optional.of(flight));
+
+        SagaRecoveryService service = new SagaRecoveryService(sagaRepo, flightRepo, fleet, slotProvider, 30);
+        service.recover(saga);
+
+        InOrder order = inOrder(fleet, flightRepo);
+        order.verify(fleet).sendFlightToRoutes(argThat(c -> "SCHEDULED".equals(c.status()) && "42".equals(c.id())));
+        order.verify(flightRepo).save(argThat(f -> f.getStatus() == FlightStatus.SCHEDULED));
+
+        assertEquals(SagaStatus.COMPLETED, saga.getStatus());
+        assertEquals(SagaStep.T4_SCHEDULED, saga.getCurrentStep());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void switchesToCompensationWhenResumeHitsRouteConflict() {
+        SagaInstanceRepository sagaRepo = mock(SagaInstanceRepository.class);
+        ScheduledFlightRepository flightRepo = mock(ScheduledFlightRepository.class);
+        Fleet fleet = mock(Fleet.class);
+        SlotReservationPort slots = mock(SlotReservationPort.class);
+        ObjectProvider<SlotReservationPort> slotProvider = mock(ObjectProvider.class);
+        when(slotProvider.getIfAvailable()).thenReturn(slots);
+
+        SagaInstance saga = staleSaga();
+        ScheduledFlight flight = new ScheduledFlight(
+                42L, saga.getDepartureDateTime(), saga.getArrivalDateTime(),
+                FlightStatus.PENDING, new IataCode("OPO"), new IataCode("LIS"),
+                new RegistrationNumber("CS-TPA"), 1L);
+        when(flightRepo.findById(42L)).thenReturn(Optional.of(flight));
+        doThrow(new RouteConflictException("route inactive")).when(fleet).sendFlightToRoutes(org.mockito.ArgumentMatchers.any());
+
+        SagaRecoveryService service = new SagaRecoveryService(sagaRepo, flightRepo, fleet, slotProvider, 30);
+        service.recover(saga);
+
+        verify(fleet).sendFlightToAircraft(argThat(c -> "CANCELED".equals(c.status())));
+        verify(slots).releaseSlot("42");
+        verify(flightRepo).save(argThat(f -> f.getStatus() == FlightStatus.CANCELED));
+        assertEquals(SagaStatus.COMPENSATED, saga.getStatus());
     }
 }

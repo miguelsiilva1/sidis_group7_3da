@@ -8,14 +8,18 @@ import io.github.resilience4j.bulkhead.BulkheadFullException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.core.IntervalFunction;
+import io.github.resilience4j.micrometer.tagged.TaggedCircuitBreakerMetrics;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
 import io.github.resilience4j.timelimiter.TimeLimiter;
 import io.github.resilience4j.timelimiter.TimeLimiterConfig;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -55,6 +59,7 @@ public class AirportsRoutesResilience {
     private final ExecutorService executor;
     private final ConcurrentHashMap<String, RouteInfo> lastKnownRoutes = new ConcurrentHashMap<>();
     private final ThreadLocal<Boolean> staleUsedInCurrentRequest = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private final ThreadLocal<Boolean> readRequest = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     @Autowired
     public AirportsRoutesResilience(
@@ -68,7 +73,26 @@ public class AirportsRoutesResilience {
             @Value("${aisafe.resilience.airports-routes.circuit-breaker.wait-open-seconds:30}") long waitOpenSeconds,
             @Value("${aisafe.resilience.airports-routes.timeout-ms:950}") long timeoutMs,
             @Value("${aisafe.resilience.airports-routes.bulkhead.max-concurrent-calls:10}") int maxConcurrentCalls,
-            @Value("${aisafe.resilience.airports-routes.bulkhead.max-wait-ms:100}") long maxWaitMs) {
+            @Value("${aisafe.resilience.airports-routes.bulkhead.max-wait-ms:100}") long maxWaitMs,
+            ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        this(retryMaxAttempts, retryInitialWaitMs, retryMultiplier, retryJitter, failureRateThreshold,
+                slidingWindowSize, minimumNumberOfCalls, waitOpenSeconds, timeoutMs, maxConcurrentCalls, maxWaitMs,
+                meterRegistryProvider != null ? meterRegistryProvider.getIfAvailable() : null);
+    }
+
+    public AirportsRoutesResilience(
+            int retryMaxAttempts, long retryInitialWaitMs, double retryMultiplier, double retryJitter,
+            float failureRateThreshold, int slidingWindowSize, int minimumNumberOfCalls, long waitOpenSeconds,
+            long timeoutMs, int maxConcurrentCalls, long maxWaitMs) {
+        this(retryMaxAttempts, retryInitialWaitMs, retryMultiplier, retryJitter, failureRateThreshold,
+                slidingWindowSize, minimumNumberOfCalls, waitOpenSeconds, timeoutMs, maxConcurrentCalls, maxWaitMs,
+                (MeterRegistry) null);
+    }
+
+    AirportsRoutesResilience(
+            int retryMaxAttempts, long retryInitialWaitMs, double retryMultiplier, double retryJitter,
+            float failureRateThreshold, int slidingWindowSize, int minimumNumberOfCalls, long waitOpenSeconds,
+            long timeoutMs, int maxConcurrentCalls, long maxWaitMs, MeterRegistry meterRegistry) {
 
         CircuitBreakerConfig cbConfig = CircuitBreakerConfig.custom()
                 .failureRateThreshold(failureRateThreshold)
@@ -79,7 +103,11 @@ public class AirportsRoutesResilience {
                 .permittedNumberOfCallsInHalfOpenState(3)
                 .recordExceptions(FleetUnavailableException.class, TimeoutException.class)
                 .build();
-        this.circuitBreaker = CircuitBreaker.of("airports-routes", cbConfig);
+        CircuitBreakerRegistry cbRegistry = CircuitBreakerRegistry.of(cbConfig);
+        this.circuitBreaker = cbRegistry.circuitBreaker("airports-routes");
+        if (meterRegistry != null) {
+            TaggedCircuitBreakerMetrics.ofCircuitBreakerRegistry(cbRegistry).bindTo(meterRegistry);
+        }
         this.circuitBreaker.getEventPublisher().onStateTransition(event ->
                 log.warn("Circuit breaker 'airports-routes' transitioned: {}", event.getStateTransition()));
 
@@ -198,8 +226,21 @@ public class AirportsRoutesResilience {
         return used;
     }
 
+    public void setReadRequest(boolean isRead) {
+        if (isRead) {
+            readRequest.set(Boolean.TRUE);
+        } else {
+            readRequest.remove();
+        }
+    }
+
+    public boolean isReadRequest() {
+        return Boolean.TRUE.equals(readRequest.get());
+    }
+
     public void clearStaleFlag() {
         staleUsedInCurrentRequest.remove();
+        readRequest.remove();
     }
 
     CircuitBreaker circuitBreaker() {

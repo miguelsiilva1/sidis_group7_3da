@@ -1,0 +1,228 @@
+# SFO Saga, Architecture Diagrams, Resilience and Observability (Group 7)
+
+## 1. Group 7 Parameters and Variants (`G = 7`)
+
+| Parameter | Formula | Calculation | Value |
+|---|---|---|---|
+| Minimum turnaround (WP1 a, T3) | `(30 + G) min` | `30 + 7` | **37 min** |
+| Snapshot interval (WP1 c) | `5 + (G mod 7)` | `5 + 0` | **5 events** |
+| Retry max attempts (WP3) | `2 + (G mod 3)` | `2 + 1` | **3 attempts** |
+| Circuit Breaker failure rate threshold (WP3) | `40 + 5 × (G mod 5) %` | `40 + 5 × 2` | **50%** |
+| Circuit Breaker sliding window size (WP3) | `10 + G calls` | `10 + 7` | **17 calls** |
+| Timeout (WP3) | `800 + 50 × (G mod 4) ms` | `800 + 50 × 3` | **950 ms** |
+
+| Dimension | Calculation | Variant | Requirement |
+|---|---|---|---|
+| R (SFO business rule) | `7 mod 3 = 1` | **R1** | Max 4 flight operations per aircraft on the same UTC calendar day (rejected in T3) |
+| A (API v3 breaking change) | `7 mod 4 = 3` | **A3** | `status` string replaced by `{ "code", "reason", "changedAt" }` with renamed codes |
+| F (2nd failure experiment) | `7 mod 5 = 2` | **F2** | Unavailability of `aircraft-maintenance` database during SFO Sagas |
+| D (Deployment & contracts) | `7 mod 2 = 1` | **D1** | Blue-Green deployment of `flight-ops`; Pact contract for `airports-routes` T2 replies |
+| Q (Mandatory quality attrs) | `7 mod 4 = 3` | **Q3** | Security (accountability) and Performance efficiency (capacity) + 2 chosen |
+
+## 2. Orchestrated SFO Saga (`ScheduleFlightUseCase`)
+
+### 2.1 Steps and Transaction Classification
+
+| Step | Service | Type | Action | Compensation |
+|---|---|---|---|---|
+| **T1** | `flight-ops` | Compensable | Save `ScheduledFlight` in `PENDING` (own transaction, visible immediately) + record `saga_instance` in shared PostgreSQL (`sagas`) | Mark flight `CANCELED` (own transaction) |
+| **T2** | `airports-routes` | Compensable | Verify route active, both airports certified for aircraft model, reserve departure slot (`slot.reserve` via AMQP) | Release slot (`slot.release`, idempotent) |
+| **T3** | `aircraft-maintenance` | Compensable | Reserve aircraft instance (`flightcopy.record` via AMQP; must enforce 37 min turnaround, maintenance window and **R1** max 4/day UTC) | Send `CANCELED` copy (version + 1, idempotent) |
+| **C5** | `airports-routes` | Compensable | Record flight copy for read model / popularity (A2 compatibility) | No extra state to undo (only T3/T2/T1 are compensated) |
+| **T4** | `flight-ops` | Retriable | Mark `ScheduledFlight` as `SCHEDULED` (own transaction) + mark `saga_instance` `COMPLETED` | — |
+
+**Order justification:** T1 creates the semantic lock (`PENDING`) first so concurrent requests immediately see an in-flight operation for the same aircraft. T2 runs before T3 because route/airport certification and hourly slot capacity are cheaper local checks in `airports-routes` and avoid reserving a scarce aircraft when no departure slot exists. T4 executes last as a local retriable update once all external reservations succeed.
+
+### 2.2 Per-Step Transactions, Lost Replies and Restart Recovery
+
+- `ScheduleFlightUseCase.execute(...)` uses `@Transactional(propagation = Propagation.NOT_SUPPORTED)` so no outer database transaction spans AMQP calls. Each local step (T1 `PENDING`, T4 `SCHEDULED`, T1 compensation `CANCELED`) commits in its own `REQUIRES_NEW` transaction, making `PENDING` immediately visible to other queries and preventing silent rollbacks.
+- **Lost T2/T3 replies:** before sending T2 or T3 over RabbitMQ, the orchestrator persists intent (`markSlotPending` / `markAircraftPending`) in the shared `saga_instance` table (`sagas` PostgreSQL, [ADR 0007](../adr/0007-shared-stores.md)). If the reply times out (`FleetUnavailableException`), the orchestrator compensates idempotently (`releaseSlot` for T2; `CANCELED` copy + `releaseSlot` for T3).
+- **Restart recovery (`SagaRecoveryService`):** every replica periodically claims stale `IN_PROGRESS` / `COMPENSATING` Sagas using optimistic locking (`version` column). If T2 and T3 already succeeded (`IN_PROGRESS` at `T3_AIRCRAFT_RESERVED` with `PENDING` flight), it **resumes forward** (C5 + T4); otherwise it **compensates in reverse order** (T3 → T2 → T1), persisting progress after each step.
+
+### 2.3 Isolation Countermeasures
+
+Because Sagas do **not** provide ACID isolation across distributed services, three countermeasures are implemented:
+
+1. **Semantic lock (`PENDING` state):** T1 commits the flight immediately as `PENDING` (non-canceled), so overlapping requests see the reservation in progress.
+2. **Per-aircraft guard + active Saga overlap check:** T1 checks both `flightsAcrossReplicas` and active `saga_instance` rows (`IN_PROGRESS` / `COMPENSATING`) inside a per-aircraft lock before committing `PENDING`.
+3. **Database uniqueness & optimistic concurrency:** `uk_flight_aircraft_departure` in `flight-ops`, `UNIQUE(airport_code, slot_hour, slot_number)` in `airports-routes` (`departure_slots`), and `version` optimistic locking on `saga_instance`.
+
+Unit test proof: `ScheduleFlightSagaP3Test.twoConcurrentOverlappingSagasNeverBothSucceed` runs two concurrent overlapping requests for the same aircraft and verifies exactly one succeeds and one is rejected (`409`).
+
+## 3. Choreographed Saga Design — GAUM (Design Only, Not Implemented)
+
+When an unscheduled maintenance record is created for an aircraft instance (*Ground Aircraft for Unscheduled Maintenance*), the system coordinates without a central orchestrator:
+
+| Service | Consumes | Local Transaction | Publishes | Compensation |
+|---|---|---|---|---|
+| `aircraft-maintenance` | API request | Save unscheduled maintenance; append `AircraftGrounded` event (status → `GROUNDED`) | `AircraftGrounded` | Append `AircraftReturnedToService` if grounding fails validation |
+| `flight-ops` | `AircraftGrounded` | Cancel every future flight assigned to that aircraft | `FlightOperationCancelled` (per flight) | Restore `SCHEDULED` if downstream refuses cancellation (rare) |
+| `airports-routes` | `FlightOperationCancelled` | Release departure slot for the cancelled flight (`slot.release` logic) | `DepartureSlotReleased` | Idempotent — no duplicate release |
+
+```mermaid
+sequenceDiagram
+    participant Eng as Maintenance Engineer
+    participant AM as aircraft-maintenance
+    participant MQ as RabbitMQ
+    participant FO as flight-ops
+    participant AR as airports-routes
+
+    Eng->>AM: POST unscheduled maintenance
+    AM->>AM: Record maintenance & append AircraftGrounded
+    AM->>MQ: Publish AircraftGrounded
+    MQ->>FO: Deliver AircraftGrounded
+    loop Each future flight of aircraft
+        FO->>FO: Cancel flight (CANCELED)
+        FO->>MQ: Publish FlightOperationCancelled
+        MQ->>AR: Deliver FlightOperationCancelled
+        AR->>AR: Release departure slot
+        AR->>MQ: Publish DepartureSlotReleased
+    end
+```
+
+**Orchestration (SFO) vs Choreography (GAUM):**
+- **SFO uses Orchestration** because the caller waits synchronously (`201` / `409` / `503`), the step order and compensations (T1–T4) are strict and conditional, and centralising state in `saga_instance` makes recovery and debugging straightforward.
+- **GAUM uses Choreography** because grounding an aircraft is a broadcast domain fact with independent downstream reactions, no strict synchronous response is required from all consumers, and adding new listeners later requires no change to `aircraft-maintenance`.
+
+## 4. Architecture Diagrams (C4 & Dynamic Views)
+
+### 4.1 C4 Context
+
+```mermaid
+flowchart LR
+    FP["Flight Planner / ATCC"] --> AISafe["AISafe Platform"]
+    ME["Maintenance Engineer"] --> AISafe
+    AU["Auditor (read-only)"] --> AISafe
+    AD["Admin"] --> AISafe
+    AISafe --> KC["Keycloak (OAuth2/OIDC)"]
+```
+
+### 4.2 C4 Container
+
+```mermaid
+flowchart TB
+    Client["REST Clients (Postman / Newman / k6)"] --> Envoy["Envoy Entry (TLS)"]
+    Envoy --> AM["aircraft-maintenance (3 replicas, mTLS)"]
+    Envoy --> AR["airports-routes (3 replicas, mTLS)"]
+    Envoy --> FO["flight-ops (3 replicas, Blue-Green, mTLS)"]
+    FO --> MQ["RabbitMQ Quorum Cluster (TLS)"]
+    AR --> MQ
+    AM --> MQ
+    FO --> PGF["PostgreSQL: sagas (shared)"]
+    AR --> PGA["PostgreSQL: departure_slots (shared)"]
+    AM --> PGM["PostgreSQL: aircraft_events (shared)"]
+    AM -.-> KC["Keycloak (JWT / JWKS / Client Credentials)"]
+    AR -.-> KC
+    FO -.-> KC
+    FO -.-> OTEL["Jaeger (OTLP HTTP :4318)"]
+    AR -.-> OTEL
+    AM -.-> OTEL
+    Prom["Prometheus"] --> FO
+    Prom --> AR
+    Prom --> AM
+    Prom --> Envoy
+    Prom --> MQ
+    Graf["Grafana"] --> Prom
+    Graf --> Loki["Loki (via Fluent Bit)"]
+    Graf --> OTEL
+```
+
+### 4.3 C4 Component — SFO Saga Orchestrator (`flight-ops`)
+
+```mermaid
+flowchart TB
+    C2["FlightController (v2, Deprecation/Sunset)"] --> UC["ScheduleFlightUseCase"]
+    C3["FlightV3Controller (v3, A3 status object)"] --> UC
+    UC --> SP["SagaStatePort / SagaStateService"]
+    SP --> SR["SagaInstanceRepository (SharedDatabase)"]
+    UC --> SLOT["SlotReservationPort / MessagingSlotReservation"]
+    UC --> FL["Fleet (MessagingFleet / HttpFleet)"]
+    UC --> MET["SagaMetrics (Micrometer)"]
+    REC["SagaRecoveryService"] --> SR
+    REC --> SLOT
+    REC --> FL
+    REC --> MET
+    SLOT --> RES["AirportsRoutesResilience (Resilience4j G=7)"]
+    FL --> RES
+```
+
+### 4.4 SFO Saga Sequence — Success & Compensation
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant FO as flight-ops
+    participant SDB as PostgreSQL (sagas)
+    participant AR as airports-routes
+    participant AM as aircraft-maintenance
+
+    Client->>FO: POST /api/v3/flights
+    FO->>FO: T1 (own tx): save flight PENDING
+    FO->>SDB: startSaga (IN_PROGRESS, T1_PENDING)
+    FO->>SDB: markSlotPending (intent)
+    FO->>AR: T2 AMQP slot.reserve (with traceparent)
+    alt Slot reserved
+        AR-->>FO: RESERVED
+        FO->>SDB: markSlotReserved (T2_SLOT_RESERVED)
+        FO->>SDB: markAircraftPending (intent)
+        FO->>AM: T3 AMQP flightcopy.record (SCHEDULED)
+        alt Aircraft reserved
+            AM-->>FO: 200 OK
+            FO->>SDB: markAircraftReserved (T3_AIRCRAFT_RESERVED)
+            FO->>AR: C5 AMQP flightcopy.record
+            FO->>FO: T4 (own tx): mark flight SCHEDULED
+            FO->>SDB: markCompleted (COMPLETED)
+            FO-->>Client: 201 Created (status.code = CONFIRMED)
+        else Conflict or reply lost
+            AM--xFO: 409 / timeout
+            FO->>AM: Compensate T3 (CANCELED copy, idempotent)
+            FO->>AR: Compensate T2 (slot.release, idempotent)
+            FO->>FO: Compensate T1 (own tx: CANCELED)
+            FO->>SDB: markCompensated
+            FO-->>Client: 409 / 503
+        end
+    else Slot rejected or reply lost
+        AR--xFO: REJECTED / timeout
+        FO->>AR: Compensate T2 if reply lost (slot.release)
+        FO->>FO: Compensate T1 (own tx: CANCELED)
+        FO->>SDB: markCompensated
+        FO-->>Client: 409 / 503
+    end
+```
+
+### 4.5 SFO Saga State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> T1_PENDING: T1 saved PENDING
+    T1_PENDING --> T2_SLOT_RESERVED: T2 RESERVED
+    T1_PENDING --> COMPENSATING: T2 rejected or lost
+    T2_SLOT_RESERVED --> T3_AIRCRAFT_RESERVED: T3 accepted
+    T2_SLOT_RESERVED --> COMPENSATING: T3 rejected or lost
+    T3_AIRCRAFT_RESERVED --> COMPLETED: C5 + T4 SCHEDULED
+    T3_AIRCRAFT_RESERVED --> COMPENSATING: C5 conflict or error
+    COMPENSATING --> COMPENSATED: T3, T2, T1 undone
+    COMPLETED --> [*]
+    COMPENSATED --> [*]
+```
+
+## 5. Resilience Table (WP3)
+
+| Interaction | Failure Modes | Patterns Applied | Configuration (G = 7) | Rationale |
+|---|---|---|---|---|
+| `flight-ops → airports-routes` (HTTP/AMQP T2, C2, C5) | Latency, outage, broker timeout | Timeout, Bulkhead, Circuit Breaker, Retry (exp backoff + jitter), Fallback | **3 attempts** (100ms base, 2x, 0.5 jitter), **50%** failure rate over **17 calls**, **950 ms** timeout, bulkhead 10 concurrent / 100 ms wait | Mandatory Table 1 values; domain 404/409 bypass retry and CB |
+| `flight-ops` query side when `airports-routes` CB is OPEN | Downstream outage | Fallback (last-known cache + stale headers) | `X-Data-Stale: true`, `X-Stale-Source: airports-routes`, `Warning: 110 - "Response is Stale"` | Keeps reads available while clearly flagging stale data |
+| `flight-ops` command side when `airports-routes` CB is OPEN | Downstream outage | Fail-fast | `503 Service Unavailable`, `Retry-After: 30` | Prevents starting doomed SFO Sagas |
+| AMQP dead letters | Poison message / expired command | DLQ (`aisafe.dead-letter`, `<service>.dead-letter`) | `delivery-limit = 5`, `default-requeue-rejected = false` | Stops infinite requeues; inspect & replay via RabbitMQ management |
+
+## 6. Observability (WP2)
+
+- **Structured JSON logs:** `logging.structured.format.console=logstash` on all 3 services outputs JSON to stdout containing MDC fields (`traceId`, `spanId`, `nodeId`, `correlationId`, `sagaId`), shipped by Fluent Bit to Loki.
+- **Metrics (`/actuator/prometheus` on management port `9090`):**
+  - `aisafe_saga_started_total`
+  - `aisafe_saga_finished_total{outcome="completed"}` and `{outcome="compensated"}` (both registered at startup)
+  - `aisafe_saga_duration_seconds` histogram
+  - `resilience4j_circuitbreaker_state{name="airports-routes",state=...}`
+  - Envoy request rate, error rate and p50/p95/p99 + RabbitMQ queue depths (already scraped in `deploy/observability/prometheus.yml`).
+- **Distributed tracing:** `spring-boot-starter-opentelemetry` exports traces over OTLP HTTP to `http://jaeger.observability:4318/v1/traces`. W3C `traceparent` propagates across HTTP calls and RabbitMQ (`spring.rabbitmq.template.observation-enabled=true`, `spring.rabbitmq.listener.simple.observation-enabled=true`, and `CommandBus`'s reply `RabbitTemplate`).
+- **Alerts (`deploy/observability/alerts.yml`):** `SagaCompensationRateHigh` (> 5% over 5m), `CircuitBreakerOpen` (> 1m, incl. `half_open`), `LatencyP95High` (p95 > 500 ms over 5m for 1m).

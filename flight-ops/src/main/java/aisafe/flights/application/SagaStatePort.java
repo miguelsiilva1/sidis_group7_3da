@@ -17,9 +17,19 @@ public interface SagaStatePort {
     void startSaga(String sagaId, String flightId, String aircraftRegistration, String aircraftModel,
                    String origin, String destination, OffsetDateTime departure, OffsetDateTime arrival);
 
+    /** Records intent to call T2 before sending the command, so a lost reply or crash still triggers release. */
+    void markSlotPending(String sagaId);
+
     void markSlotReserved(String sagaId, SlotReservationResult slot);
 
+    void markSlotRejected(String sagaId, String reason);
+
+    /** Records intent to call T3 before sending the command, so a lost reply or crash still triggers cancellation. */
+    void markAircraftPending(String sagaId);
+
     void markAircraftReserved(String sagaId);
+
+    void markAircraftRejected(String sagaId, String reason);
 
     void markCompleted(String sagaId);
 

@@ -1,0 +1,306 @@
+{
+  "info": {
+    "_postman_id": "a3f0c7d1-2026-4a30-9007-aisafe-saga",
+    "name": "AISafe Assignment 3 - SFO Saga (Group 7)",
+    "description": "Covers the orchestrated Schedule Flight Operation (SFO) Saga: success (API v3 / A3), v2 deprecation headers, overlap isolation, T2 departure-slot compensation, variant R1 (max 4 flight operations per aircraft per UTC day — depends on Diogo's T3 R1 check in aircraft-maintenance), and Prometheus Saga/CircuitBreaker metrics.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "saga_day", "value": "2027-03-15" },
+    { "key": "saga_aircraft", "value": "CS-TPA" },
+    { "key": "saga_origin", "value": "OPO" },
+    { "key": "saga_dest", "value": "LIS" }
+  ],
+  "item": [
+    {
+      "name": "0. Setup",
+      "item": [
+        {
+          "name": "Login as FLIGHT_PLANNER (Keycloak)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Keycloak token issued (200)', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('planner_token', body.access_token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "aisafe-cli" },
+                { "key": "username", "value": "planner" },
+                { "key": "password", "value": "{{users_password}}" }
+              ]
+            },
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. SFO Saga - Success (API v3 / A3)",
+      "item": [
+        {
+          "name": "Schedule flight #1 (v3) - Expect 201 CONFIRMED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Created (201)', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.test('A3 status is object with code CONFIRMED', () => {",
+                  "  pm.expect(json.status).to.be.an('object');",
+                  "  pm.expect(json.status.code).to.eql('CONFIRMED');",
+                  "  pm.expect(json.status.reason).to.be.a('string').and.not.empty;",
+                  "  pm.expect(json.status.changedAt).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.environment.set('saga_flight_1_id', json.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{planner_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aircraftId\": \"{{saga_aircraft}}\",\n  \"originIataCode\": \"{{saga_origin}}\",\n  \"destinationIataCode\": \"{{saga_dest}}\",\n  \"departureDateTime\": \"{{saga_day}}T06:00:00Z\",\n  \"arrivalDateTime\": \"{{saga_day}}T07:00:00Z\"\n}"
+            },
+            "url": "{{flight_ops}}/api/v3/flights"
+          }
+        },
+        {
+          "name": "List flights via v2 - Expect Deprecation & Sunset headers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('OK (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('v2 carries Deprecation header', () => pm.expect(pm.response.headers.get('Deprecation')).to.eql('true'));",
+                  "pm.test('v2 carries Sunset header', () => pm.expect(pm.response.headers.get('Sunset')).to.be.a('string').and.not.empty);",
+                  "pm.test('v2 keeps string status', () => {",
+                  "  const list = pm.response.json()._embedded.flightResponseList;",
+                  "  pm.expect(list[0].status).to.be.a('string');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{planner_token}}" }],
+            "url": "{{flight_ops}}/api/v2/flights?aircraftId={{saga_aircraft}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Isolation & Compensation",
+      "item": [
+        {
+          "name": "Overlapping window on same aircraft - Expect 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Conflict (409)', () => pm.response.to.have.status(409));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{planner_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aircraftId\": \"{{saga_aircraft}}\",\n  \"originIataCode\": \"{{saga_origin}}\",\n  \"destinationIataCode\": \"{{saga_dest}}\",\n  \"departureDateTime\": \"{{saga_day}}T06:30:00Z\",\n  \"arrivalDateTime\": \"{{saga_day}}T07:30:00Z\"\n}"
+            },
+            "url": "{{flight_ops}}/api/v3/flights"
+          }
+        },
+        {
+          "name": "Inactive/unknown route triggers T1 compensation - Expect 404 or 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Rejected (404 or 409)', () => pm.expect([404, 409]).to.include(pm.response.code));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{planner_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aircraftId\": \"{{saga_aircraft}}\",\n  \"originIataCode\": \"OPO\",\n  \"destinationIataCode\": \"ZZZ\",\n  \"departureDateTime\": \"{{saga_day}}T08:00:00Z\",\n  \"arrivalDateTime\": \"{{saga_day}}T09:00:00Z\"\n}"
+            },
+            "url": "{{flight_ops}}/api/v3/flights"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Variant R1 - Max 4 flights per aircraft per UTC day (requires T3 in aircraft-maintenance)",
+      "item": [
+        {
+          "name": "Schedule flight #2 (10:00-11:00Z) - Expect 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Created (201)', () => pm.response.to.have.status(201));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{planner_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aircraftId\": \"{{saga_aircraft}}\",\n  \"originIataCode\": \"{{saga_origin}}\",\n  \"destinationIataCode\": \"{{saga_dest}}\",\n  \"departureDateTime\": \"{{saga_day}}T10:00:00Z\",\n  \"arrivalDateTime\": \"{{saga_day}}T11:00:00Z\"\n}"
+            },
+            "url": "{{flight_ops}}/api/v3/flights"
+          }
+        },
+        {
+          "name": "Schedule flight #3 (13:00-14:00Z) - Expect 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Created (201)', () => pm.response.to.have.status(201));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{planner_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aircraftId\": \"{{saga_aircraft}}\",\n  \"originIataCode\": \"{{saga_origin}}\",\n  \"destinationIataCode\": \"{{saga_dest}}\",\n  \"departureDateTime\": \"{{saga_day}}T13:00:00Z\",\n  \"arrivalDateTime\": \"{{saga_day}}T14:00:00Z\"\n}"
+            },
+            "url": "{{flight_ops}}/api/v3/flights"
+          }
+        },
+        {
+          "name": "Schedule flight #4 (16:00-17:00Z) - Expect 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Created (201)', () => pm.response.to.have.status(201));"],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{planner_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aircraftId\": \"{{saga_aircraft}}\",\n  \"originIataCode\": \"{{saga_origin}}\",\n  \"destinationIataCode\": \"{{saga_dest}}\",\n  \"departureDateTime\": \"{{saga_day}}T16:00:00Z\",\n  \"arrivalDateTime\": \"{{saga_day}}T17:00:00Z\"\n}"
+            },
+            "url": "{{flight_ops}}/api/v3/flights"
+          }
+        },
+        {
+          "name": "Schedule flight #5 (19:00-20:00Z) - R1 Expect 409 and T2+T1 compensation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('5th flight on same UTC day rejected by R1 in T3 (409)', () => pm.response.to.have.status(409));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{planner_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aircraftId\": \"{{saga_aircraft}}\",\n  \"originIataCode\": \"{{saga_origin}}\",\n  \"destinationIataCode\": \"{{saga_dest}}\",\n  \"departureDateTime\": \"{{saga_day}}T19:00:00Z\",\n  \"arrivalDateTime\": \"{{saga_day}}T20:00:00Z\"\n}"
+            },
+            "url": "{{flight_ops}}/api/v3/flights"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Observability Metrics",
+      "item": [
+        {
+          "name": "Prometheus metrics on flight-ops management port",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('OK (200)', () => pm.response.to.have.status(200));",
+                  "const text = pm.response.text();",
+                  "pm.test('Exposes Saga counters', () => {",
+                  "  pm.expect(text).to.include('aisafe_saga_started_total');",
+                  "  pm.expect(text).to.include('aisafe_saga_finished_total');",
+                  "});",
+                  "pm.test('Exposes Resilience4j circuit breaker state', () => {",
+                  "  pm.expect(text).to.include('resilience4j_circuitbreaker_state');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{flight_ops_mgmt}}/actuator/prometheus"
+          }
+        }
+      ]
+    }
+  ]
+}
