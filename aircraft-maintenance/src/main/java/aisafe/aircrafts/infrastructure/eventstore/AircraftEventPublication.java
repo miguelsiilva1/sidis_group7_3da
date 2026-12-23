@@ -41,13 +41,16 @@ public class AircraftEventPublication {
     private final EventStoreDatabase eventStore;
     private final JdbcAircraftEventStore streams;
     private final EventPublisher events;
+    private final AircraftEventCodec codec;
     private final TransactionTemplate outboxTransaction;
 
     public AircraftEventPublication(EventStoreDatabase eventStore, JdbcAircraftEventStore streams,
-                                    EventPublisher events, PlatformTransactionManager transactionManager) {
+                                    EventPublisher events, AircraftEventCodec codec,
+                                    PlatformTransactionManager transactionManager) {
         this.eventStore = eventStore;
         this.streams = streams;
         this.events = events;
+        this.codec = codec;
         this.outboxTransaction = new TransactionTemplate(transactionManager);
     }
 
@@ -85,6 +88,9 @@ public class AircraftEventPublication {
     }
 
     private void publish(Row row) {
+        if (!codec.changesTheAircraft(row.type())) {
+            return; // a reservation or a maintenance window: the aircraft the events carry is the same
+        }
         if (row.type().equals("AircraftRemoved")) {
             events.changed(AircraftProjection.ENTITY, "deleted", row.stream(), null, null, null,
                     row.stamp(), JdbcAircraftEventStore.STAMP_NODE);

@@ -1,5 +1,6 @@
 package aisafe.maintenance.infrastructure.persistence.jpa;
 
+import aisafe.aircrafts.infrastructure.eventstore.MaintenanceWindowRecorder;
 import aisafe.maintenance.infrastructure.readmodel.MaintenanceRecordProjection;
 import aisafe.shared.infrastructure.messaging.EventPublisher;
 import aisafe.shared.infrastructure.replication.Replicator;
@@ -24,17 +25,20 @@ public class MaintenanceRecordJpaRepository implements MaintenanceRecordReposito
     private final SpringDataMaintenanceTemplateRepository templateSpringRepo;
     private final Replicator replicator;
     private final EventPublisher events;
+    private final MaintenanceWindowRecorder maintenanceWindows;
 
     public MaintenanceRecordJpaRepository(SpringDataMaintenanceRecordRepository springRepo,
                                           SpringDataMaintenancePartRepository partSpringRepo,
                                           SpringDataMaintenanceTemplateRepository templateSpringRepo,
                                           Replicator replicator,
-                                          EventPublisher events) {
+                                          EventPublisher events,
+                                          MaintenanceWindowRecorder maintenanceWindows) {
         this.springRepo = springRepo;
         this.partSpringRepo = partSpringRepo;
         this.templateSpringRepo = templateSpringRepo;
         this.replicator = replicator;
         this.events = events;
+        this.maintenanceWindows = maintenanceWindows;
     }
 
     @Override
@@ -91,6 +95,12 @@ public class MaintenanceRecordJpaRepository implements MaintenanceRecordReposito
         events.changed(MaintenanceRecordReplicaHandler.TYPE, MaintenanceRecordProjection.ENTITY,
                 existing != null ? "updated" : "created", record.getRecordId().toString(), record.getStatus(),
                 saved.getVersion(), MaintenanceRecordReplica.from(record));
+        if (!replicator.isApplyingReplica()) {
+            // The window in the aircraft's stream, for step T3 (the replica receiving a copy does not)
+            boolean planned = record.getStatus() == MaintenanceStatus.PLANNED || record.getStatus() == MaintenanceStatus.IN_PROGRESS;
+            maintenanceWindows.changed(record.getRecordId().toString(), record.getAircraftRegistration(), planned,
+                    record.getStartDate(), record.getExpectedDuration());
+        }
         return record;
     }
 
@@ -101,6 +111,9 @@ public class MaintenanceRecordJpaRepository implements MaintenanceRecordReposito
             replicator.recordDeleted(MaintenanceRecordReplicaHandler.TYPE, record.getRecordId().toString());
             events.changed(MaintenanceRecordReplicaHandler.TYPE, MaintenanceRecordProjection.ENTITY, "deleted",
                     record.getRecordId().toString(), null, null, null);
+            if (!replicator.isApplyingReplica()) {
+                maintenanceWindows.deleted(record.getRecordId().toString(), record.getAircraftRegistration());
+            }
         });
     }
 

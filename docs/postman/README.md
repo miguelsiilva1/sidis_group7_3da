@@ -114,7 +114,7 @@ with mutual TLS. It needs Docker (about 5 GB of memory), openssl and Node.js:
 
 ```sh
 deploy/compose/up.sh      # certificates, secrets, images, containers
-deploy/compose/test.sh    # the TLS checks and the four collections, with newman
+deploy/compose/test.sh    # the TLS checks and the five collections, with newman
 deploy/compose/down.sh
 ```
 
@@ -127,6 +127,17 @@ deploy/compose/down.sh
 | 2. Roles of Assignment 3 (airports-routes) | AUDITOR only reads, FLIGHT_PLANNER does what ATCC does, MAINTENANCE_ENGINEER has no access |
 | 2b. Roles of Assignment 3 (aircraft-maintenance) | AUDITOR reads the event history of an aircraft and registers nothing, MAINTENANCE_ENGINEER reads the maintenance due, FLIGHT_PLANNER reads the fleet but not the history |
 | 3. Internal routes | An administrator gets 403 where the service flight-ops gets 200; through the entry they do not exist |
+
+`aisafe-a3-saga.postman_collection.json` tests the SFO Saga of Assignment 3. Each run takes a new day
+of 2028, so it can be run again on the same environment:
+
+| Folder | What it shows |
+|---|---|
+| 0. Setup | The logins of FLIGHT_PLANNER and AUDITOR |
+| 1. SFO Saga - Success | A flight scheduled through API v3 (`CONFIRMED`); API v2 lists it with the `Deprecation` and `Sunset` headers |
+| 2. Isolation & Compensation | An overlapping window on the same aircraft gives 409; an unknown route is refused |
+| 3. Variant R1 | Four flights of one aircraft on one UTC day are confirmed. The fifth is refused in T3 by aircraft-maintenance (409), which keeps the refusal in the aircraft's stream with its reason and `service:flight-ops` as the principal, and the Saga compensates: the fifth flight is `ABORTED`, the other four stay `CONFIRMED` |
+| 4. Observability Metrics | The Saga and circuit breaker metrics of Prometheus. Only in k3s: without `fo_mgmt` (compose) the request is skipped |
 
 In Postman, import `aisafe-local.postman_environment.json`, trust `deploy/pki/out/ca.crt` (Settings →
 Certificates), add `postman.crt` and `postman.key` of the same folder as the client certificate of `localhost`, and fill the secret variables with the values of `deploy/compose/.run/secrets.env`. All the

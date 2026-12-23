@@ -213,7 +213,32 @@ stateDiagram-v2
 | `flight-ops → airports-routes` (HTTP/AMQP T2, C2, C5) | Latency, outage, broker timeout | Timeout, Bulkhead, Circuit Breaker, Retry (exp backoff + jitter), Fallback | **3 attempts** (100ms base, 2x, 0.5 jitter), **50%** failure rate over **17 calls**, **950 ms** timeout, bulkhead 10 concurrent / 100 ms wait | Mandatory Table 1 values; domain 404/409 bypass retry and CB |
 | `flight-ops` query side when `airports-routes` CB is OPEN | Downstream outage | Fallback (last-known cache + stale headers) | `X-Data-Stale: true`, `X-Stale-Source: airports-routes`, `Warning: 110 - "Response is Stale"` | Keeps reads available while clearly flagging stale data |
 | `flight-ops` command side when `airports-routes` CB is OPEN | Downstream outage | Fail-fast | `503 Service Unavailable`, `Retry-After: 30` | Prevents starting doomed SFO Sagas |
-| AMQP dead letters | Poison message / expired command | DLQ (`aisafe.dead-letter`, `<service>.dead-letter`) | `delivery-limit = 5`, `default-requeue-rejected = false` | Stops infinite requeues; inspect & replay via RabbitMQ management |
+| AMQP dead letters | Poison message / expired command | Retry, then DLQ (`aisafe.dead-letter`, `<service>.dead-letter`) | listener retry: **3 attempts**, after 1 s and 2 s; then `default-requeue-rejected = false`; `delivery-limit = 5` for a consumer that dies holding the message; commands expire after 5 s | A failure that passes (a busy database) does not lose the event; one that stays stops after 3 s instead of looping. Inspected and reprocessed with `deploy/dead-letters.py` (5.1) |
+
+### 5.1 Dead Letters: Inspecting and Reprocessing
+
+`deploy/dead-letters.py` reads the dead-letter queues through the RabbitMQ management API
+(`deploy/README.md`, "Dead letters", has the commands for compose and for the cluster):
+
+1. `list` gives the number of messages of each `<service>.dead-letter`.
+2. `show <service>` gives each one without taking it out: event or command, the queue it died in
+   (`x-death`), the reason (`rejected` after the 3 attempts, `expired` for a command nobody took),
+   when, and the correlation id, to find it in the logs and in Jaeger.
+3. After the cause is fixed, `reprocess <service>` takes the messages out, copies them to
+   `deploy/.dead-letters/`, and sends each event back to the read-model queue of the one replica that
+   could not apply it (the default exchange, by queue name), not to every replica again. An event
+   applied twice changes nothing: a read model keeps a row only when the event is newer than it
+   (stamps of Assignment 2). One that fails again comes back after its 3 attempts, marked as sent
+   back before.
+4. Commands are not sent again: their sender gave up after 5 s, and a Saga then compensated, so
+   nobody waits for the answer. They stay for `show`; `discard <service>` empties the queue.
+
+Verified in compose: a malformed event published on `aircraft-maintenance.events` reached the
+dead-letter queue of each of the 9 replicas' queues after 3 attempts (`Retry Policy Exhausted` in
+their logs); `show` gave its queue, reason and correlation id; `reprocess` sent each back to its own
+replica, where it failed again and returned marked as reprocessed. A valid event put in
+`flight-ops.dead-letter` as if it had died on `flight-ops-0` was applied by `flight-ops-0` alone on
+`reprocess`, and a command was kept in its queue until `discard`.
 
 ## 6. Observability (WP2)
 

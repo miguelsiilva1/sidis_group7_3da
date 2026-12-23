@@ -32,7 +32,7 @@ class AircraftStateTest {
                 new AircraftStatusChanged(AircraftStatus.UNDER_MAINTENANCE));
 
         assertEquals(new AircraftState("CS-TPA", "A320", LocalDate.of(2020, 1, 1), AircraftStatus.UNDER_MAINTENANCE,
-                160, 5500.0, List.of(), false), state);
+                160, 5500.0, List.of(), false, null), state);
     }
 
     @Test

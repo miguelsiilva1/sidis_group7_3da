@@ -17,6 +17,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -85,6 +89,15 @@ public class CommandDispatcher {
             log.warn("Command {} refused to {}: only {} may send it", type, sender, handler.onlyFrom());
             return new CommandReply(403, null, "Only " + handler.onlyFrom() + " may send " + type);
         }
+        // The sending service is who acts, as with its token over HTTP (service:<name>): what the
+        // handler records (the aircraft's events, for one) names it
+        SecurityContext previous = SecurityContextHolder.getContext();
+        if (sender != null) {
+            SecurityContext asSender = SecurityContextHolder.createEmptyContext();
+            asSender.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                    "service:" + sender, null, List.of(new SimpleGrantedAuthority("ROLE_SERVICE"))));
+            SecurityContextHolder.setContext(asSender);
+        }
         try {
             JsonNode payload = objectMapper.readTree(body);
             Object result = handler.handle(payload);
@@ -95,6 +108,8 @@ public class CommandDispatcher {
                 log.error("Command {} failed", type, e);
             }
             return new CommandReply(status, null, e.getMessage());
+        } finally {
+            SecurityContextHolder.setContext(previous);
         }
     }
 

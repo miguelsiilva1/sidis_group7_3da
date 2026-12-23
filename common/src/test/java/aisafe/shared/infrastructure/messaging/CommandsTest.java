@@ -1,5 +1,6 @@
 package aisafe.shared.infrastructure.messaging;
 
+import org.springframework.security.core.context.SecurityContextHolder;
 import aisafe.shared.domain.ConcurrencyException;
 import aisafe.shared.domain.DomainException;
 import aisafe.shared.domain.NotFoundException;
@@ -68,6 +69,17 @@ class CommandsTest {
         assertTrue(reply.ok());
         assertEquals("F-1", reply.body().get("id").asString());
         assertNull(reply.error());
+    }
+
+    @Test
+    void ensureTheCommandRunsAsTheServiceThatSentIt() {
+        CommandDispatcher dispatcher = dispatcher(handler("whoami", p ->
+                Map.of("user", SecurityContextHolder.getContext().getAuthentication().getName())));
+
+        CommandReply reply = dispatcher.run("whoami", "flight-ops", "{}".getBytes());
+
+        assertEquals("service:flight-ops", reply.body().get("user").asString());
+        assertNull(SecurityContextHolder.getContext().getAuthentication(), "the sender is not kept after the command");
     }
 
     @Test
