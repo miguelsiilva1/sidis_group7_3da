@@ -112,4 +112,37 @@ class FlightV3ControllerTest {
                     .andExpect(jsonPath("$._embedded.flightResponseList[0].status").value("SCHEDULED"));
         }
     }
+
+    @Test
+    @WithMockUser(roles = "FLIGHT_PLANNER")
+    void v2ImportAndErrorResponsesAlsoCarryRfc9745DeprecationAndSunsetHeaders() throws Exception {
+        // Forbidden (403) on /api/v2/flights/import
+        mockMvc.perform(post("/api/v2/flights/import"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string(FlightController.DEPRECATION_HEADER, FlightController.DEPRECATION_DATE))
+                .andExpect(header().string(FlightController.SUNSET_HEADER, FlightController.SUNSET_DATE))
+                .andExpect(header().string("Link", FlightController.SUCCESSOR_LINK));
+
+        // 400 Bad Request on missing aircraftId query parameter
+        mockMvc.perform(get("/api/v2/flights"))
+                .andExpect(status().isBadRequest())
+                .andExpect(header().string(FlightController.DEPRECATION_HEADER, FlightController.DEPRECATION_DATE))
+                .andExpect(header().string(FlightController.SUNSET_HEADER, FlightController.SUNSET_DATE))
+                .andExpect(header().string("Link", FlightController.SUCCESSOR_LINK));
+    }
+
+    @Test
+    @WithMockUser(roles = "BACKOFFICE_OPERATOR")
+    void v2ImportSuccessCarriesRfc9745DeprecationAndSunsetHeaders() throws Exception {
+        aisafe.shared.application.dtos.BulkImportResult<String> result = new aisafe.shared.application.dtos.BulkImportResult<>();
+        result.addSuccess("ok");
+        when(importFlightsUseCase.execute(any())).thenReturn(result);
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v2/flights/import")
+                        .file(new org.springframework.mock.web.MockMultipartFile("file", "flights.csv", "text/csv", "a,b\n".getBytes())))
+                .andExpect(status().isCreated())
+                .andExpect(header().string(FlightController.DEPRECATION_HEADER, FlightController.DEPRECATION_DATE))
+                .andExpect(header().string(FlightController.SUNSET_HEADER, FlightController.SUNSET_DATE))
+                .andExpect(header().string("Link", FlightController.SUCCESSOR_LINK));
+    }
 }
