@@ -36,12 +36,39 @@ public class SlotReservationJdbcRepository implements SlotReservationRepository 
     public boolean saveIfFree(SlotReservation reservation) {
         try {
             save(reservation);
-            return true;
         } catch (DuplicateKeyException taken) {
             // The slot number, or the flight operation, was already held. Any other failure (the
             // database down) is not "taken" and goes up as an error.
             return false;
         }
+        // Written first, checked after, as release does the other way round: whichever of the two
+        // comes second sees the other, so a release at the same moment never leaves the slot held
+        if (isReleased(reservation.getFlightOperationId())) {
+            delete(reservation);
+            return false;
+        }
+        return true;
+    }
+
+    @Override
+    public void release(String flightOperationId) {
+        try {
+            database.jdbc().sql("INSERT INTO released_flight_operation (flight_operation_id, released_at) VALUES (?, ?)")
+                    .params(flightOperationId, OffsetDateTime.now(ZoneOffset.UTC))
+                    .update();
+        } catch (DuplicateKeyException releasedBefore) {
+            // Released before: the slot is freed below all the same
+        }
+        database.jdbc().sql("DELETE FROM departure_slot WHERE flight_operation_id = ?")
+                .param(flightOperationId)
+                .update();
+    }
+
+    @Override
+    public boolean isReleased(String flightOperationId) {
+        return database.jdbc().sql("SELECT count(*) FROM released_flight_operation WHERE flight_operation_id = ?")
+                .param(flightOperationId)
+                .query(Long.class).single() > 0;
     }
 
     @Override

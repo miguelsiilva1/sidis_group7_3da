@@ -36,6 +36,7 @@ abstract class SlotStoreContract {
         repository = new SlotReservationJdbcRepository(database());
         capacities = new JdbcSlotCapacities(database(), 2);
         repository.findAll().forEach(repository::delete);
+        database().jdbc().sql("DELETE FROM released_flight_operation").update();
     }
 
     @Test
@@ -58,6 +59,35 @@ abstract class SlotStoreContract {
         repository.delete(repository.findByFlightOperationId("FO-1").orElseThrow());
 
         assertTrue(repository.saveIfFree(new SlotReservation("FO-2", MAD, TEN, 1)));
+    }
+
+    @Test
+    void ensureAReleasedFlightOperationTakesNoSlotAgain() {
+        repository.saveIfFree(new SlotReservation("FO-1", MAD, TEN, 1));
+        repository.release("FO-1");
+        repository.release("FO-1");
+
+        assertTrue(repository.isReleased("FO-1"));
+        assertFalse(repository.saveIfFree(new SlotReservation("FO-1", MAD, TEN, 1)));
+        assertEquals(0, repository.count());
+        assertTrue(repository.saveIfFree(new SlotReservation("FO-2", MAD, TEN, 1)));
+    }
+
+    @Test
+    @Timeout(60)
+    void ensureAReservationAndItsReleaseAtTheSameMomentNeverLeaveTheSlotHeld() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        for (int i = 0; i < 50; i++) {
+            String id = "FO-race-" + i;
+            List<Callable<Boolean>> both = List.of(
+                    () -> repository.saveIfFree(new SlotReservation(id, MAD, TEN, 1)),
+                    () -> { repository.release(id); return true; });
+            for (Future<Boolean> done : pool.invokeAll(both)) {
+                done.get();
+            }
+            assertTrue(repository.findByFlightOperationId(id).isEmpty(), id + " still holds a slot");
+        }
+        pool.shutdown();
     }
 
     @Test

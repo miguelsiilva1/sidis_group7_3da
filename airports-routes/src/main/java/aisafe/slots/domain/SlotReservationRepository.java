@@ -15,10 +15,18 @@ public interface SlotReservationRepository extends BaseRepository<SlotReservatio
     Optional<SlotReservation> findByFlightOperationId(String flightOperationId);
 
     /**
-     * Stores the reservation unless its slot number (or its flight operation) is already taken.
-     * Runs on its own, so a refusal leaves the caller's work intact.
+     * Stores the reservation unless its slot number (or its flight operation) is already taken, or
+     * its flight operation was released. Runs on its own, so a refusal leaves the caller's work intact.
      *
-     * @return true if stored, false if the slot or the flight operation was taken
+     * @return true if stored, false if the slot or the flight operation was taken, or it was released
      */
     boolean saveIfFree(SlotReservation reservation);
+
+    /**
+     * Frees the slot of the flight operation, if it holds one, and remembers that it was released,
+     * so that a reservation of it that arrives later takes no slot. Repeating it changes nothing.
+     */
+    void release(String flightOperationId);
+
+    boolean isReleased(String flightOperationId);
 }
