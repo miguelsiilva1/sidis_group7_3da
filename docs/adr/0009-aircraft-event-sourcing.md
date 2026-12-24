@@ -1,6 +1,6 @@
 # 0009 - The aircraft from its event stream: a projection on every replica, no A1 replication
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 Assignment 3 asks for the aircraft to be persisted with Event Sourcing: its state is never updated
@@ -59,7 +59,7 @@ each save published an `aircraft.*` event.
   the database of an instance. In k3s, with the store down, the entry stops sending requests to the
   replicas within a few seconds and answers reads of aircraft with 503 itself; the projection only
   answers the requests a replica has already received, and every request in compose, whose entry
-  has no health checks (F2 repeated in k3s, report 5.2).
+  has no health checks (F2 repeated in k3s, report 6.2).
 - A replica's listings show another replica's change up to half a second later; reading the
   aircraft itself, or listing on the replica that made the change, shows it at once.
 - Reads of one aircraft are never forwarded to a peer any more; the Postman tests of Assignments 1

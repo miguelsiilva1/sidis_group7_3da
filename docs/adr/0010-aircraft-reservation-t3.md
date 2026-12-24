@@ -1,6 +1,6 @@
 # 0010 - Step T3 on the aircraft's stream: turnaround, R1 and planned maintenance
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 Step T3 of the SFO Saga reserves the aircraft for the flight's window. The brief asks for a
