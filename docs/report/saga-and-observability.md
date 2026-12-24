@@ -292,6 +292,61 @@ stateDiagram-v2
     COMPENSATED --> [*]
 ```
 
+### 4.6 Deployment View (Kubernetes)
+
+**Author:** Diogo Nogueira (from `deploy/manifests/` and `deploy/setup.sh`).
+
+The delivered system runs on k3s. On one computer (`deploy/config.laptop.sh`) it is one node inside a
+Docker container, whose ports 10441-10447 stand in for the virtual IPs; on three machines MetalLB
+announces the virtual IPs and RabbitMQ runs 3 brokers. Every connection between pods uses mutual TLS
+with the group's CA, and the readiness of each replica covers its H2, its shared PostgreSQL and RabbitMQ.
+
+```mermaid
+flowchart TB
+    Client["Clients: Postman / Newman / k6"] -->|"HTTPS :10441-10443"| Entry
+    Client -->|"HTTPS :10445"| KC
+    Client -->|"HTTPS :10447"| Graf
+
+    subgraph Node["k3s node (Docker container aisafe-k3s, or 3 VMs)"]
+        subgraph NS1["namespace aisafe"]
+            Entry["DaemonSet entry (Envoy): one per node, health check /readyz every 1 s"]
+            subgraph Apps["StatefulSets of the services, 3 replicas each, own H2 per pod"]
+                AM["aircraft-maintenance-0..2"]
+                AR["airports-routes-0..2"]
+                FO["flight-ops-0..2 (blue), flight-ops-green-3..5 during Blue-Green"]
+            end
+            PGM[("StatefulSet postgres-aircraft-maintenance: event store, 1 Gi PVC")]
+            PGA[("StatefulSet postgres-airports-routes: departure slots, 1 Gi PVC")]
+            PGF[("StatefulSet postgres-flight-ops: Saga state, 1 Gi PVC")]
+            MQ["StatefulSet rabbitmq: 1 broker (3 on three machines), TLS :5671"]
+            KC["StatefulSet keycloak: 1 instance"]
+        end
+        subgraph NS2["namespace observability"]
+            Prom["Deployment prometheus + alerts"]
+            Graf["Deployment grafana"]
+            Loki["Deployment loki"]
+            Jaeger["Deployment jaeger (all-in-one, OTLP :4318)"]
+            FB["DaemonSet fluent-bit: container logs to Loki"]
+        end
+    end
+
+    Entry --> AM & AR & FO
+    AM --> PGM
+    AR --> PGA
+    FO --> PGF
+    AM & AR & FO <--> MQ
+    AM & AR & FO -.->|"JWKS, Client Credentials"| KC
+    AM & AR & FO -.->|"traces"| Jaeger
+    Prom -->|"scrape :9090"| AM & AR & FO
+    FB --> Loki
+    Graf --> Prom & Loki & Jaeger
+```
+
+Each pod of the services has a ConfigMap (the common settings), Secrets (certificates `tls-...`, the
+client secret from `keycloak-realm`, the passwords from `aisafe-rabbitmq` and `aisafe-postgres`, made
+by `setup.sh` and never stored in Git), liveness, readiness and startup probes on the management port
+9090, and requests and limits of CPU and memory.
+
 ## 5. Resilience Table (WP3)
 
 **Authors:** Vasco Magolo (the calls of `flight-ops` to `airports-routes` and the degradation), Diogo
@@ -427,4 +482,5 @@ where Prometheus, Grafana and Jaeger run (section 6); the compose environment ha
   - `resilience4j_circuitbreaker_state{name="airports-routes",state=...}`
   - Envoy request rate, error rate and p50/p95/p99 + RabbitMQ queue depths (already scraped in `deploy/observability/prometheus.yml`).
 - **Distributed tracing:** `spring-boot-starter-opentelemetry` exports traces over OTLP HTTP via Spring Boot 4's `management.opentelemetry.tracing.export.otlp.endpoint` (`http://jaeger.observability:4318/v1/traces`). W3C `traceparent` propagates across HTTP calls, RabbitMQ (`spring.rabbitmq.template.observation-enabled=true`, `spring.rabbitmq.listener.simple.observation-enabled=true`, and `CommandBus`'s reply `RabbitTemplate`), and Resilience4j's `TimeLimiter` virtual thread via `ContextSnapshotFactory.getInstance().captureAll()` so **T2 (`slot.reserve`) stays inside the parent HTTP trace**.
+- **Health checks** (Diogo Nogueira): liveness is the state of the application only, so a replica is not restarted because a database is down (restarting does not bring it back). Readiness (`/actuator/health/readiness`, and `/readyz` on the service port, which the Envoy entry checks every second) also includes the replica's H2 (`db`), the PostgreSQL its replicas share (`sharedStore`, `SharedStoreHealthIndicator`) and RabbitMQ (`rabbit`), as WP2 asks; without them Spring Boot puts only the application's state in readiness, which `ReadinessTest` showed (200 with the event store closed). A replica that cannot reach them leaves the entry until they are back.
 - **Alerts (`deploy/observability/alerts.yml`):** `SagaCompensationRateHigh` (> 5% over 5m), `CircuitBreakerOpen` (> 1m, incl. `half_open`), `LatencyP95High` (p95 > 500 ms over 5m for 1m).
