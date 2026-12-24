@@ -34,3 +34,41 @@
   5. Initial report overstated single-replica lock protection as preventing all concurrent overlapping flights across replicas.
   6. Earlier turn moved all tables to PostgreSQL before being corrected back to ADR 0007 (`SharedDatabase` only).
 - **Verification rule followed:** every code change was validated with Maven unit tests and inspected directly; unexecuted live tests (k6, Grafana/Jaeger captures, R1 in Diogo's T3) are explicitly marked `[TO DO]` rather than fabricated.
+
+---
+
+## Diogo Nogueira
+
+### Tool Used
+
+- **Claude Code (Claude Opus 5.5)**, a CLI agent working on the repository, with the Maven build, the
+  compose environment and the Postman collections run by it on the laptop.
+
+### Purpose and Affected Parts
+
+| Area | How AI was used | Files affected (examples) | Verification and corrections |
+|---|---|---|---|
+| Reading the brief | Separating the visible text from the hidden sentences, summarising the requirements, a plan by parts | group notes only | The hidden sentences were checked against the PDF's colours by hand; Table 1 recomputed for G = 7 |
+| Review of the security branch | Reading Miguel's branch and running every test and the CI end to end | no code; a list of problems for the group | 1303 tests and the CI green; each problem checked in the code and the brief |
+| Event store on PostgreSQL | A PostgreSQL shared by the aircraft-maintenance replicas, in compose and k3s | `EventStoreDatabase`, `db/event-store`, `compose.yaml`, `up.sh`, `deploy/manifests`, `setup.sh` | Migration tested on H2 and on a real PostgreSQL 18 (Testcontainers); manifests validated with kubeconform, then run in the k3s cluster on 24 December |
+| Event Sourcing of the aircraft (WP1 c) | Events with the expected version, schema version and principal, snapshots every 5 events, projections and their rebuild, the temporal query and the history | aircraft domain and use cases, `aircrafts/infrastructure/eventstore`, `EventPublisher` and `Replicator` (common), ADR 0009, tests | The tests caught three errors (a `LIMIT` cut by a text block, two events of one request at the same instant, reads outside a transaction); the compose runs two more (an aircraft read from a late projection, an empty read model at start-up). All corrected |
+| Roles and OpenAPI of aircraft-maintenance (WP4) | `FLIGHT_PLANNER`, `MAINTENANCE_ENGINEER`, `AUDITOR`, the access matrix, the OpenAPI document | `SecurityConfig`, `OpenApiConfig`, `docs/security.md`, `docs/openapi/aircraft-maintenance.json` | A rules test for the three roles; the matrix generated from the rules and compared with the old one |
+| Step T3 and its idempotency (WP1 a, d) | Reservations on the aircraft's stream: 37 min turnaround, R1, maintenance window; a repeated command changes nothing; the T3 command accepted only from flight-ops | `RecordFlightCopyUseCase`, `AircraftSchedule`, `MaintenanceWindowRecorder`, `CommandDispatcher` (common), ADR 0010, `aisafe-a3-saga` collection | A test with 6 Sagas at once on the real store caught too few retries (3, now 10); the R1 compensation check was wrong (the flight is kept as `ABORTED`) and was corrected |
+| Dead letters (WP3) | The inspect and reprocess procedure; listener retries before the dead-letter queue, which were missing | `deploy/dead-letters.py`, `application.properties`, `deploy/README.md`, report 5.1 | Run in compose with a poison event in 9 queues; two errors caught and corrected (queue counts up to 5 s late, a command put back without its origin) |
+| Failure experiments (WP3) | The runner, both experiments in compose, the report section | `deploy/compose/experiment.py`, `SharedDatabase`, `up.sh`, report 5.2, `docs/report/experiments/` | The first F2 run refuted the hypothesis (30 s connection wait), corrected. The runner had two errors caught by its own numbers (only 1 of 4 clients ran; decisions merged across aircraft), and compose reused flight ids against an old event store; all corrected |
+| Report | Event Sourcing section, GAUM design (completing Vasco's draft), resilience table, the dashboards and trace of section 6, the known limitations | `docs/report/event-sourcing.md`, sections 3, 5 and 6 of `saga-and-observability.md`, `docs/report/known-limitations.md` | Every claim checked against the code, the tests and the measured runs; the diagrams rendered with mermaid-cli |
+| Idempotency demonstration (WP1 d) | The runner that publishes the Saga's commands again; the fix of T2 it showed was needed | `deploy/compose/duplicate.py`, the slot store of `airports-routes`, ADR 0002, report 2.4 | The state was read after each command, which showed a repeated `slot.reserve` taking a slot after its release (the first version of the runner hid it); the new store tests were checked to fail without the fix, and the second run changed nothing |
+| Flight copies only from flight-ops (WP4) | C4 and C5 accepted only from flight-ops, over AMQP and over `PUT /internal/flights/*` | `ServiceAccess` (common), both `SecurityConfig`, `FlightCopyCommandHandler`, `docs/security.md` | Route and handler tests for each sender; the full run caught 3 Pact failures (the provider test used the service's own token), corrected |
+| Readiness (WP2) | The H2, the shared store and RabbitMQ of each replica in its readiness group | `SharedStoreHealthIndicator` (common), the three `application.properties`, report section 6 | A test closes the event store and expects 503 on readiness and 200 on liveness; it was checked to fail without the change |
+| Deployment view (WP2) | The Kubernetes deployment diagram and its description | report 4.6 | Every element checked against the manifests; the diagram rendered with mermaid-cli |
+| Experiments in k3s (WP3) | The cluster mode of the runner, both experiments in a local k3s cluster, the dashboard and trace captures | `experiment.py`, `deploy/keycloak/keycloak.yaml`, `deploy/manifests/observability.yaml`, report 5.2 | The cluster showed Keycloak, Jaeger and Grafana OOMKilled (heap, trace store and limit corrected) and a runner that reused days of an earlier run; the runs were repeated on a cluster built from scratch |
+
+### Critical Assessment
+
+- **Helpful:** reading a large codebase quickly, writing tests for races and repetitions, running the
+  whole environment many times, and turning measurements into the report.
+- **What had to be corrected:** the errors listed above were all first written by the AI and caught by
+  tests, compose runs or the measured numbers, never by assuming. None of the hidden sentences of the
+  brief was implemented.
+- **Rule followed:** nothing is reported as done without a run that shows it; what was not run is stated
+  as such.

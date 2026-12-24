@@ -13,8 +13,10 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static aisafe.slots.application.dtos.SlotResult.Outcome.*;
 import static aisafe.slots.application.dtos.SlotResult.Reason.*;
@@ -118,9 +120,30 @@ class DepartureSlotUseCasesTest {
         assertEquals(RELEASED, release.execute("FO-never").outcome());
     }
 
-    /** Keeps the two uniqueness rules of the real store: one slot per number, one slot per flight operation. */
+    @Test
+    void ensureReservationRepeatedAfterTheReleaseTakesNoSlot() {
+        reserve.execute(request("FO-1"));
+        release.execute("FO-1");
+
+        SlotResult late = reserve.execute(request("FO-1"));
+
+        assertEquals(REJECTED, late.outcome());
+        assertEquals(ALREADY_RELEASED, late.reason());
+        assertTrue(slots.findAll().isEmpty());
+    }
+
+    @Test
+    void ensureReservationArrivingAfterItsReleaseTakesNoSlot() {
+        release.execute("FO-1");
+
+        assertEquals(ALREADY_RELEASED, reserve.execute(request("FO-1")).reason());
+        assertTrue(slots.findAll().isEmpty());
+    }
+
+    /** Keeps the rules of the real store: one slot per number, one slot per flight operation, none once released. */
     private static class InMemorySlots implements SlotReservationRepository {
         private final List<SlotReservation> held = new ArrayList<>();
+        private final Set<String> released = new HashSet<>();
 
         @Override
         public Optional<SlotReservation> findByFlightOperationId(String id) {
@@ -129,7 +152,7 @@ class DepartureSlotUseCasesTest {
 
         @Override
         public boolean saveIfFree(SlotReservation r) {
-            boolean taken = held.stream().anyMatch(h -> h.getFlightOperationId().equals(r.getFlightOperationId())
+            boolean taken = released.contains(r.getFlightOperationId()) || held.stream().anyMatch(h -> h.getFlightOperationId().equals(r.getFlightOperationId())
                     || (h.getAirport().equals(r.getAirport()) && h.getHour().equals(r.getHour()) && h.getSlotNumber() == r.getSlotNumber()));
             if (!taken) held.add(r);
             return !taken;
@@ -139,5 +162,7 @@ class DepartureSlotUseCasesTest {
         @Override public List<SlotReservation> findAll() { return List.copyOf(held); }
         @Override public SlotReservation save(SlotReservation r) { held.add(r); return r; }
         @Override public void delete(SlotReservation r) { held.removeIf(h -> h.getFlightOperationId().equals(r.getFlightOperationId())); }
+        @Override public void release(String id) { released.add(id); held.removeIf(h -> h.getFlightOperationId().equals(id)); }
+        @Override public boolean isReleased(String id) { return released.contains(id); }
     }
 }

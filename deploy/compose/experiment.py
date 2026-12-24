@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""The failure experiments of Assignment 3 (WP3), against the environment of deploy/compose/up.sh.
+"""The failure experiments of Assignment 3 (WP3), against deploy/compose/up.sh or the k3s cluster of one node.
 
-  deploy/compose/experiment.py participant   an aircraft-maintenance replica killed in the middle of SFO Sagas
+  deploy/compose/experiment.py participant   an aircraft-maintenance replica stopped in the middle of SFO Sagas
   deploy/compose/experiment.py database      the database of aircraft-maintenance stopped during SFO Sagas (F2)
+
+With --k3s, against the cluster of CONFIG=deploy/config.laptop.sh deploy/setup.sh (same ports as compose):
+the replica is a pod deleted at once (as a node or process failure), and the database a StatefulSet
+scaled to none and back.
 
 Sagas are sent without pause by a few workers, each one for its own aircraft and day, so in the steady
 state every one is confirmed (201). The fault comes at --fault-at seconds and goes at --restore-at;
@@ -25,8 +29,8 @@ import collections
 import csv
 import datetime as dt
 import json
+import os
 import pathlib
-import random
 import re
 import ssl
 import subprocess
@@ -81,7 +85,54 @@ def run(*command):
     return subprocess.run(command, capture_output=True, text=True, check=True).stdout
 
 
+K3S_CONTAINER = "aisafe-k3s"
+
+
+def kube(*args):
+    return run("docker", "exec", K3S_CONTAINER, "kubectl", "-n", "aisafe", *args)
+
+
+CLUSTER_EXPERIMENTS = {
+    "participant": {
+        "title": "A participant instance stopped in the middle of SFO Sagas",
+        "container": "aircraft-maintenance-1",
+        "fault": "kubectl delete pod aircraft-maintenance-1 --grace-period=0 --force: the replica, which takes "
+                 "the T3 commands with the two others, is killed at once (SIGKILL), with the command it had "
+                 "taken and not answered; its StatefulSet starts it again by itself",
+        "hypothesis": "The command the killed replica had taken goes back to the queue when its connection drops, "
+                      "and another replica decides it on the aircraft's stream (or the orchestrator, without an "
+                      "answer in 5 s, sends it once more); the Saga goes on, a few seconds late. A command decided "
+                      "twice changes nothing (idempotent). Every Saga ends CONFIRMED with its aircraft reserved, "
+                      "or ABORTED with it not reserved; none stays halfway, and the replica comes back without "
+                      "any action.",
+        "inject": lambda c: kube("delete", "pod", c, "--grace-period=0", "--force", "--wait=false"),
+        "restore": lambda c: kube("wait", "--for=condition=Ready", f"pod/{c}", "--timeout=300s"),
+    },
+    "database": {
+        "title": "F2: the database of Aircraft & Maintenance unavailable during SFO Sagas",
+        "container": "statefulset/postgres-aircraft-maintenance",
+        "fault": "kubectl scale statefulset/postgres-aircraft-maintenance --replicas=0 (the event store shared by "
+                 "the three replicas); --replicas=1 at the restore time",
+        "hypothesis": "Without its database, aircraft-maintenance cannot decide T3 and answers it with an error; "
+                      "the orchestrator compensates T2 and T1, and the client gets a refusal (503) within the 5 s "
+                      "the orchestrator waits for T3, with no flight left PENDING. The readiness of the three "
+                      "replicas goes down (sharedStore), so the entry stops sending them requests: reading an "
+                      "aircraft is refused by the entry (503) while the database is down, and the pods are not "
+                      "restarted (liveness stays up). When the database is back, the replicas are ready again and "
+                      "new Sagas are confirmed without any action; no reservation is left without its confirmed "
+                      "flight.",
+        "inject": lambda c: kube("scale", c, "--replicas=0"),
+        "restore": lambda c: kube("scale", c, "--replicas=1"),
+    },
+}
+
+
 def secrets():
+    if CLUSTER:
+        def secret(name, key):
+            return run(str(ROOT / "deploy" / "secret.sh"), name, key).strip()
+        return {"AISAFE_USERS_PASSWORD": secret("keycloak-realm", "users-password"),
+                "RABBITMQ_ADMIN_PASSWORD": secret("aisafe-rabbitmq", "admin-password")}
     values = {}
     for line in (ROOT / "deploy" / "compose" / ".run" / "secrets.env").read_text().splitlines():
         if "=" in line and not line.startswith("#"):
@@ -90,6 +141,7 @@ def secrets():
     return values
 
 
+CLUSTER = False
 TLS = ssl.create_default_context(cafile=str(PKI / "ca.crt"))
 
 
@@ -154,14 +206,26 @@ def main():
     parser.add_argument("--fault-at", type=int, default=20)
     parser.add_argument("--restore-at", type=int, default=50)
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--k3s", action="store_true", help="against the k3s cluster of one node, not compose")
     args = parser.parse_args()
-    experiment = EXPERIMENTS[args.experiment]
+    global CLUSTER
+    CLUSTER = args.k3s
+    if CLUSTER:
+        os.environ.setdefault("CONFIG", str(ROOT / "deploy" / "config.laptop.sh"))
+    experiment = (CLUSTER_EXPERIMENTS if CLUSTER else EXPERIMENTS)[args.experiment]
     tokens = Tokens(secrets()["AISAFE_USERS_PASSWORD"])
-    out = ROOT / "target" / "experiments" / f"{args.experiment}-{time.strftime('%Y%m%dT%H%M%S')}"
+    out = ROOT / "target" / "experiments" / f"{args.experiment}{'-k3s' if CLUSTER else ''}-{time.strftime('%Y%m%dT%H%M%S')}"
     out.mkdir(parents=True)
 
-    # Each Saga has its own day: no rule of T2 or T3 refuses it in the steady state
-    first_day = dt.date(2030, 1, 1) + dt.timedelta(days=random.randrange(0, 15000))
+    # Each Saga has its own day: no rule of T2 or T3 refuses it in the steady state. The days start
+    # after the last flight of the aircraft, so that a cluster kept from an earlier run (k3s) has
+    # none of them
+    last_day = dt.date(2029, 12, 31)
+    for aircraft in AIRCRAFT:
+        _, body, _, _ = http("GET", f"{ENTRY}/api/v3/flights?aircraftId={aircraft}", tokens.get("planner"))
+        for f in (body or {}).get("_embedded", {}).get("flightV3ResponseList", []):
+            last_day = max(last_day, dt.date.fromisoformat(f["departureDateTime"][:10]))
+    first_day = last_day + dt.timedelta(days=1)
     counter = iter(range(10 ** 6))
     lock = threading.Lock()
     sagas, reads, timeline = [], [], []
@@ -284,9 +348,10 @@ def trace_of(correlation, logs):
     """The trace id of the request with this correlation id, from the flight-ops logs."""
     for line in logs:
         if correlation and correlation in line:
-            found = re.search(r"\[([0-9a-f]{32})-[0-9a-f]{16}\]", line)
+            # Plain lines (compose) carry [trace-span]; JSON lines (the cluster) a traceId field
+            found = re.search(r"\[([0-9a-f]{32})-[0-9a-f]{16}\]|\"traceId\":\"([0-9a-f]{32})\"", line)
             if found:
-                return found.group(1)
+                return found.group(1) or found.group(2)
     return ""
 
 
@@ -302,9 +367,18 @@ def write(out, args, experiment, sagas, reads, timeline, start, flights, decisio
     since = iso(start - 5)
     logs = []
     t3 = collections.Counter()  # (flight, status) of each T3 or release run by aircraft-maintenance
-    for container in run("docker", "ps", "-a", "--format", "{{.Names}}").split():
-        if container.startswith(PROJECT) and any(s in container for s in ("flight-ops", "aircraft-maintenance")):
-            text = subprocess.run(["docker", "logs", "--since", since, container], capture_output=True, text=True)
+    if CLUSTER:
+        containers = [p.removeprefix("pod/") for p in kube("get", "pods", "-o", "name").split()]
+        def logs_of(name):
+            return subprocess.run(["docker", "exec", K3S_CONTAINER, "kubectl", "-n", "aisafe", "logs", "--since-time",
+                                   since, name], capture_output=True, text=True)
+    else:
+        containers = [c for c in run("docker", "ps", "-a", "--format", "{{.Names}}").split() if c.startswith(PROJECT)]
+        def logs_of(name):
+            return subprocess.run(["docker", "logs", "--since", since, name], capture_output=True, text=True)
+    for container in containers:
+        if any(s in container for s in ("flight-ops", "aircraft-maintenance")):
+            text = logs_of(container)
             (out / f"{container}.log").write_text(text.stdout + text.stderr)
             if "flight-ops" in container and "postgres" not in container:
                 logs += (text.stdout + text.stderr).splitlines()
@@ -316,7 +390,8 @@ def write(out, args, experiment, sagas, reads, timeline, start, flights, decisio
                         t3[found.groups()] += 1
 
     lines = [f"# {experiment['title']}", "",
-             f"Run of `deploy/compose/experiment.py {args.experiment}` on {iso(start)[:10]}, in compose: "
+             f"Run of `deploy/compose/experiment.py {args.experiment}{' --k3s' if CLUSTER else ''}` on {iso(start)[:10]}, "
+             f"{'on the k3s cluster of one node' if CLUSTER else 'in compose'}: "
              f"{args.workers} clients sending SFO Sagas without pause for {args.duration} s, each for its own "
              f"aircraft ({', '.join(AIRCRAFT)}) and day, and one read of {AIRCRAFT[0]} per second.", "",
              "**Hypothesis.** " + experiment["hypothesis"], "",
@@ -364,7 +439,7 @@ def write(out, args, experiment, sagas, reads, timeline, start, flights, decisio
                      f"`{trace_of(s['correlation'], logs)}` | {s['message'].replace('|', '/')} |")
     if not failed:
         lines.append("| none | | | | | | |")
-    lines += ["", "The requests, the reads and the containers' logs of the run are beside this file.", ""]
+    lines += ["", "The requests and the reads of the run are beside this file; the runner keeps the containers' logs in target/experiments.", ""]
     (out / "summary.md").write_text("\n".join(lines))
 
 

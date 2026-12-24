@@ -16,7 +16,7 @@ public record SlotResult(Outcome outcome, String flightOperationId, String airpo
 
     public enum Outcome { RESERVED, REJECTED, RELEASED }
 
-    public enum Reason { ROUTE_NOT_FOUND, ROUTE_NOT_ACTIVE, AIRPORT_NOT_CERTIFIED, NO_SLOT_AVAILABLE }
+    public enum Reason { ROUTE_NOT_FOUND, ROUTE_NOT_ACTIVE, AIRPORT_NOT_CERTIFIED, NO_SLOT_AVAILABLE, ALREADY_RELEASED }
 
     public static SlotResult reserved(SlotReservation r) {
         return new SlotResult(Outcome.RESERVED, r.getFlightOperationId(), r.getAirport().getCode(), r.getHour(),

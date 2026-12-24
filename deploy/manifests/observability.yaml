@@ -191,6 +191,11 @@ spec:
         - name: jaeger
           # All in one: receives, keeps in memory and shows the traces
           image: jaegertracing/jaeger:2.23.0
+          # Its memory store keeps 100000 traces by default, and a 90 s failure experiment (about
+          # 1900 Sagas) went past the limit: the pod was OOMKilled and every trace was lost. A trace
+          # takes about 9 KB, and the idle services make about 65 a second (scheduled tasks, /readyz),
+          # so 20000 keep the last 5 minutes or so in about 200 MB
+          args: ["--set=extensions.jaeger_storage.backends.some_storage.memory.max_traces=20000"]
           ports: [{ containerPort: 4317 }, { containerPort: 4318 }, { containerPort: 16686 }]
           readinessProbe: { httpGet: { path: /, port: 16686 } }
           resources: { requests: { memory: 64Mi, cpu: 20m }, limits: { memory: 384Mi } }
@@ -229,7 +234,9 @@ spec:
             - { name: GF_ANALYTICS_REPORTING_ENABLED, value: "false" }
             - { name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false" }
           readinessProbe: { httpGet: { path: /api/health, port: 3000, scheme: HTTPS } }
-          resources: { requests: { memory: 128Mi, cpu: 50m }, limits: { memory: 512Mi } }
+          # 512Mi was OOMKilled while drawing the AISafe dashboard over a failure experiment, and
+          # 768Mi reached 650 MB with its logs panel
+          resources: { requests: { memory: 128Mi, cpu: 50m }, limits: { memory: 1Gi } }
           volumeMounts:
             - { name: datasources, mountPath: /etc/grafana/provisioning/datasources }
             - { name: dashboards, mountPath: /etc/grafana/provisioning/dashboards }

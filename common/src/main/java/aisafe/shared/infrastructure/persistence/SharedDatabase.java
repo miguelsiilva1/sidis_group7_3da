@@ -29,11 +29,13 @@ public abstract class SharedDatabase implements AutoCloseable {
      */
     private static final long CONNECTION_TIMEOUT_MS = 1000;
 
+    private final String name;
     private final HikariDataSource dataSource;
     private final JdbcClient jdbc;
     private final TransactionTemplate transactions;
 
     protected SharedDatabase(String name, String migrations, String url, String username, String password) {
+        this.name = name;
         HikariConfig config = new HikariConfig();
         config.setPoolName(name);
         config.setJdbcUrl(url);
@@ -49,6 +51,11 @@ public abstract class SharedDatabase implements AutoCloseable {
                 .migrate();
         this.jdbc = JdbcClient.create(dataSource);
         this.transactions = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+    }
+
+    /** Its name in logs and health: {@code event-store}, {@code slot-store}... */
+    public String name() {
+        return name;
     }
 
     public JdbcClient jdbc() {

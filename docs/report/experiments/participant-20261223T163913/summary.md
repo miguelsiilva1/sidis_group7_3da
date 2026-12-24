@@ -53,4 +53,4 @@ Run of `deploy/compose/experiment.py participant` on 2026-12-23, in compose: 4 c
 |---|---|---|---|---|---|---|
 | none | | | | | | |
 
-The requests, the reads and the containers' logs of the run are beside this file.
+The requests and the reads of the run are beside this file; the runner keeps the containers' logs in target/experiments.

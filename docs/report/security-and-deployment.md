@@ -157,4 +157,3 @@ another tag: the test shows the procedure, not the compatibility between two dif
 - One computer with 8 GB for Docker cannot run the observability tools and a Blue-Green deployment together: when tried,
   the node ran out of memory and 240 of 2141 requests failed.
 - A token cannot be revoked before its 15 minutes end.
-- The `flightcopy.record` command is still accepted from any service.

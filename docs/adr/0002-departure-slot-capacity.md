@@ -14,6 +14,11 @@ Sagas can ask for the last slot of the same hour at the same time.
   means "taken" and the next number is tried. The database decides, without locks or counts.
 - The flight operation as key makes the step idempotent: a repeated command finds its slot. Release
   (the compensation) is idempotent too.
+- Amended on 2026-12-24: a release is kept in `released_flight_operation`, and a reservation of a
+  flight operation already released is refused (`ALREADY_RELEASED`) and takes no slot. Without it, a
+  copy of `slot.reserve` delivered after the compensation took the slot again (found by
+  `deploy/compose/duplicate.py`). Reserve writes its row and then checks for a release; release
+  writes its row and then deletes the slot: whichever comes second sees the other.
 - Capacity per airport in `airport_slot_capacity`; airports without a row use
   `aisafe.slots.default-per-hour` (2, small on purpose so a Postman scenario can fill an hour).
 
@@ -28,4 +33,6 @@ The guarantee holds only if all replicas write to the same table.
 
 ## Consequences
 - At most N inserts per reservation (N is small).
+- One row per released flight operation stays in `released_flight_operation`; flight ids are never
+  reused, so it only grows with the compensated Sagas.
 - A test with 12 concurrent requests for 3 slots proves the capacity is never exceeded.

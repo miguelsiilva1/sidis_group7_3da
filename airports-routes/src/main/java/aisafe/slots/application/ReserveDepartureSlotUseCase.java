@@ -22,7 +22,8 @@ import static aisafe.slots.application.dtos.SlotResult.Reason.*;
  * error: the orchestrator then compensates the steps before.
  *
  * <p>Idempotent: the flight operation identifies the reservation, so a repeated request (the broker
- * delivers at least once) answers with the slot already held and takes no other.</p>
+ * delivers at least once) answers with the slot already held and takes no other, and a request of a
+ * flight operation already released (compensated) is refused and takes none.</p>
  */
 @UseCase
 public class ReserveDepartureSlotUseCase {
@@ -42,6 +43,9 @@ public class ReserveDepartureSlotUseCase {
 
     public SlotResult execute(ReserveSlotRequest request) {
         String id = request.flightOperationId();
+        if (reservations.isReleased(id)) {
+            return released(id);
+        }
         Optional<SlotReservation> held = reservations.findByFlightOperationId(id);
         if (held.isPresent()) {
             return SlotResult.reserved(held.get());
@@ -74,9 +78,14 @@ public class ReserveDepartureSlotUseCase {
             }
         }
         // A concurrent copy of this same request may have won the race: that is still a reservation
+        // A release of it at the same moment is a refusal too
         return reservations.findByFlightOperationId(id)
                 .map(SlotResult::reserved)
-                .orElseGet(() -> SlotResult.rejected(id, NO_SLOT_AVAILABLE,
+                .orElseGet(() -> reservations.isReleased(id) ? released(id) : SlotResult.rejected(id, NO_SLOT_AVAILABLE,
                         "All " + perHour + " slots of " + origin.getCode() + " at " + hour + " are taken"));
+    }
+
+    private static SlotResult released(String id) {
+        return SlotResult.rejected(id, ALREADY_RELEASED, "Flight operation " + id + " was released (compensated) before");
     }
 }
