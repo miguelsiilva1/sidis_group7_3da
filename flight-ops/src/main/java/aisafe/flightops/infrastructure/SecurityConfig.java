@@ -1,6 +1,7 @@
 package aisafe.flightops.infrastructure;
 
 import aisafe.shared.infrastructure.security.JwtAuthenticationFilter;
+import aisafe.shared.infrastructure.security.ServiceAccess;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -55,8 +56,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health/**", "/actuator/prometheus", "/readyz").permitAll()
                         .requestMatchers("/h2-console/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        // Replication between replicas of this service: only the replicas themselves (role SERVICE).
-                        .requestMatchers("/internal/replicas/**").hasRole("SERVICE")
+                        // Replication between replicas of this service: only the replicas themselves, not another service.
+                        .requestMatchers("/internal/replicas/**").access(ServiceAccess.only("flight-ops"))
                         // Internal routes used by other services and peers, with their own token (Client Credentials).
                         .requestMatchers("/internal/**").hasRole("SERVICE")
                         // WP #3A/3B - Flights (v2 at /api/flights and /api/v2/flights, v3 at /api/v3/flights)

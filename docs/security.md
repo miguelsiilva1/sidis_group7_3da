@@ -31,7 +31,8 @@ Keycloak is down at that moment, the current token is used until it ends.
 
 `/internal/**` takes only the role `SERVICE`: a user's token, even an administrator's, gets 403. See
 [ADR 0005](adr/0005-service-token-or-user-token.md). `PUT /internal/flights/*` (the copy of a flight, contracts C4
-and C5) takes only the token of flight-ops, as the same command over RabbitMQ: another service gets 403.
+and C5) takes only the token of flight-ops, as the same command over RabbitMQ: another service gets 403. `/internal/replicas/**`
+(replication) takes only the token of the service itself, so one service cannot write into the replicas of another.
 
 ## Encryption in transit
 
@@ -67,7 +68,7 @@ listed needs a valid token, except health and the API documentation (`/v3/api-do
 
 | Endpoint | ADMIN | FLIGHT_PLANNER | MAINTENANCE_ENGINEER | AUDITOR | ATCC | BACKOFFICE_OPERATOR | MAINTENANCE_TECHNICIAN | MAINTENANCE_SUPERVISOR | SERVICE |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `/internal/replicas/**` |  |  |  |  |  |  |  |  | ✓ |
+| `/internal/replicas/**` |  |  |  |  |  |  |  |  | ✓ (own token) |
 | `/internal/**` |  |  |  |  |  |  |  |  | ✓ |
 | `POST /api/airports` | ✓ |  |  |  |  | ✓ |  |  |  |
 | `POST /api/airports/import` | ✓ |  |  |  |  | ✓ |  |  |  |
@@ -102,7 +103,7 @@ listed needs a valid token, except health and the API documentation (`/v3/api-do
 
 | Endpoint | ADMIN | FLIGHT_PLANNER | MAINTENANCE_ENGINEER | AUDITOR | ATCC | BACKOFFICE_OPERATOR | MAINTENANCE_TECHNICIAN | MAINTENANCE_SUPERVISOR | SERVICE |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `/internal/replicas/**` |  |  |  |  |  |  |  |  | ✓ |
+| `/internal/replicas/**` |  |  |  |  |  |  |  |  | ✓ (own token) |
 | `/internal/**` |  |  |  |  |  |  |  |  | ✓ |
 | `GET /api/v3/aircraft/*/state` | ✓ | ✓ |  | ✓ | ✓ | ✓ |  |  |  |
 | `GET /api/v3/aircraft/*/events` | ✓ |  |  | ✓ |  |  |  |  |  |
@@ -151,7 +152,7 @@ listed needs a valid token, except health and the API documentation (`/v3/api-do
 
 | Endpoint | ADMIN | FLIGHT_PLANNER | MAINTENANCE_ENGINEER | AUDITOR | ATCC | BACKOFFICE_OPERATOR | MAINTENANCE_TECHNICIAN | MAINTENANCE_SUPERVISOR | SERVICE |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `/internal/replicas/**` |  |  |  |  |  |  |  |  | ✓ |
+| `/internal/replicas/**` |  |  |  |  |  |  |  |  | ✓ (own token) |
 | `/internal/**` |  |  |  |  |  |  |  |  | ✓ |
 | `POST /api/flights/import` | ✓ |  |  |  |  | ✓ |  |  |  |
 | `POST /api/flights` (v2, deprecated) | ✓ | ✓ |  |  | ✓ |  |  |  |  |

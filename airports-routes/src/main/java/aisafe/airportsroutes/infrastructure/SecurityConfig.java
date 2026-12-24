@@ -57,8 +57,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health/**", "/actuator/prometheus", "/readyz").permitAll()
                         .requestMatchers("/h2-console/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        // Replication between replicas of this service: only the replicas themselves (role SERVICE).
-                        .requestMatchers("/internal/replicas/**").hasRole("SERVICE")
+                        // Replication between replicas of this service: only the replicas themselves, not another service.
+                        .requestMatchers("/internal/replicas/**").access(ServiceAccess.only("airports-routes"))
                         // Internal routes (copies of flights sent by flight-ops, queries from other services).
                         // Called with the service's own token (Client Credentials), never with a user's.
                         // The copies of flights (contracts C4 and C5): flight-ops only, as the same command over AMQP
