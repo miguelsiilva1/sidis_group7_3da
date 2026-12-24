@@ -47,50 +47,122 @@ Because Sagas do **not** provide ACID isolation across distributed services, thr
 2. **Per-aircraft guard + active Saga overlap check:** T1 checks both `flightsAcrossReplicas` and active `saga_instance` rows (`IN_PROGRESS` / `COMPENSATING`) inside a JVM-local per-aircraft lock (`synchronized`) before committing `PENDING`.
 3. **Database uniqueness & optimistic concurrency:** `uk_flight_aircraft_departure` in `flight-ops` (prevents two flights with the exact same aircraft and start timestamp on the same database), `UNIQUE(airport_code, slot_hour, slot_number)` in `airports-routes` (`departure_slots`), and `version` optimistic locking on `saga_instance`.
 
-**Honest isolation limit (multi-replica race):** the `synchronized` lock in `ScheduleFlightUseCase` is **per JVM (per replica)**, `flightsAcrossReplicas` can lag behind concurrent writes on other replicas, and there is a small window between the overlap check and `sagaStatePort.startSaga(...)` persisting the `IN_PROGRESS` row in PostgreSQL. Likewise, `uk_flight_aircraft_departure` only prevents identical start timestamps, not partially overlapping windows. Therefore, **two overlapping flights hitting different replicas at the same instant can still both pass T1** unless caught later by `aircraft-maintenance` in T3 (turnaround/overlap check, still pending in `RecordFlightCopyUseCase`).
+**Honest isolation limit (multi-replica race):** the `synchronized` lock in `ScheduleFlightUseCase` is **per JVM (per replica)**, `flightsAcrossReplicas` can lag behind concurrent writes on other replicas, and there is a small window between the overlap check and `sagaStatePort.startSaga(...)` persisting the `IN_PROGRESS` row in PostgreSQL. Likewise, `uk_flight_aircraft_departure` only prevents identical start timestamps, not partially overlapping windows. Therefore, **two overlapping flights hitting different replicas at the same instant can still both pass T1**. They are caught in T3: `aircraft-maintenance` decides every reservation on the aircraft's event stream, shared by its replicas, with the expected version, so of two overlapping flights only one is reserved and the other is refused and compensated (4th countermeasure: a version check, [event-sourcing.md](event-sourcing.md)).
 
-Unit test proof (single-replica concurrency): `ScheduleFlightSagaP3Test.twoConcurrentOverlappingSagasNeverBothSucceed` runs two concurrent overlapping requests against the **same** `ScheduleFlightUseCase` instance and verifies one succeeds and the other is rejected (`409`).
+Unit test proof (single-replica concurrency): `ScheduleFlightSagaP3Test.twoConcurrentOverlappingSagasNeverBothSucceed` runs two concurrent overlapping requests against the **same** `ScheduleFlightUseCase` instance and verifies one succeeds and the other is rejected (`409`). Across replicas: `AircraftEventSourcingIntegrationTest.ensureOverlappingFlightsAskingAtOnceAreNeverBothReserved` sends 6 overlapping T3 commands at once to the shared store, and exactly one is reserved.
 
 ### 2.4 Idempotency Under Duplicate Delivery (WP1 d)
 
 - **T2 (`slot.reserve` / `slot.release`):** `ReserveDepartureSlotUseCase` looks up `flightOperationId` before allocating a slot; a duplicate `slot.reserve` returns the already-held slot without consuming another (`DepartureSlotUseCasesTest.ensureRepeatedRequestAnswersWithTheSameSlot`). `ReleaseDepartureSlotUseCase` returns `RELEASED` even when the slot is already freed (`ensureReleaseOfASlotNotHeldStillAnswersReleased`).
-- **T3 & C5 (`flightcopy.record`):** carries the flight's `version` so older/duplicate copies do not overwrite newer state (compensations send `version + 1`).
+- **T3 (`flightcopy.record` to `aircraft-maintenance`):** the decision is kept per flight in the aircraft's stream; a repeated reservation, refusal or release answers the same and appends nothing (`RecordFlightCopyUseCaseTest.ensureARepeatedReservationChangesNothing` and the two after it). In experiment 1 (5.2) a T3 was decided twice, without a new event.
+- **C5 (`flightcopy.record` to `airports-routes`):** carries the flight's `version` so older/duplicate copies do not overwrite newer state (compensations send `version + 1`).
 - `[TO DO]` Capture a live RabbitMQ duplicate-delivery demonstration screenshot/log on k3s (publish the same `slot.reserve` twice and show `departure_slots` count stays 1).
 
-## 3. Choreographed Saga Design — GAUM (Design Only, Not Implemented)
+## 3. Choreographed Saga Design: GAUM (Designed, Not Implemented)
 
-When an unscheduled maintenance record is created for an aircraft instance (*Ground Aircraft for Unscheduled Maintenance*), the system coordinates without a central orchestrator:
+**Authors:** Vasco Magolo (first draft), Diogo Nogueira.
 
-| Service | Consumes | Local Transaction | Publishes | Compensation |
-|---|---|---|---|---|
-| `aircraft-maintenance` | API request | Save unscheduled maintenance; append `AircraftGrounded` event (status → `GROUNDED`) | `AircraftGrounded` | Append `AircraftReturnedToService` if grounding fails validation |
-| `flight-ops` | `AircraftGrounded` | Cancel every future flight assigned to that aircraft | `FlightOperationCancelled` (per flight) | Restore `SCHEDULED` if downstream refuses cancellation (rare) |
-| `airports-routes` | `FlightOperationCancelled` | Release departure slot for the cancelled flight (`slot.release` logic) | `DepartureSlotReleased` | Idempotent — no duplicate release |
+*Ground Aircraft for Unscheduled Maintenance*: when an unscheduled maintenance record is created for an
+aircraft, the aircraft becomes `GROUNDED`, every future flight operation assigned to it is cancelled
+(not reassigned), and the departure slots of those flights are released. There is no coordinator: each
+service reacts to the events of the others. The design reuses the channels that exist today: each
+service's topic exchange (`<service>.events`), filled from its outbox or, for the aircraft, from its
+event store, and a durable queue per consumer with retries and a dead-letter queue (section 5.1).
+
+### 3.1 Events, Publishers and Consumers
+
+| Event (routing key) | Publisher | Consumers | Content |
+|---|---|---|---|
+| `AircraftGrounded` (`aircraft.grounded`) | `aircraft-maintenance`, from the aircraft's event stream | `flight-ops` | registration, maintenance record id (the GAUM id), grounded from, expected end |
+| `FlightOperationCanceled` (`flight.canceled`) | `flight-ops`, from its outbox, one per flight | `airports-routes`, `aircraft-maintenance` | flight id, aircraft, departure, reason `AIRCRAFT_GROUNDED`, GAUM id |
+| `DepartureSlotReleased` (`slot.released`) | `airports-routes` | none needed; it closes the flow in the logs and metrics | flight id, airport, hour, GAUM id |
+| `AircraftReturnedToService` (`aircraft.returned`) | `aircraft-maintenance`, from the stream | `flight-ops` (stops treating the aircraft as grounded) | registration, maintenance record id |
+
+The GAUM id (the maintenance record id) travels in every event and goes into the logs as the Saga id,
+beside the trace id.
+
+### 3.2 Local Transactions and Compensations
+
+| Service | On | Local transaction | Compensation |
+|---|---|---|---|
+| `aircraft-maintenance` | `POST /api/maintenance/records` of a new type `UNSCHEDULED` (`MAINTENANCE_ENGINEER`) | store the record, and append `MaintenanceWindowSet` and `AircraftGrounded` (status `GROUNDED`, a new value beside `UNDER_MAINTENANCE`) to the aircraft's stream in one append, with the expected version | when the record is cancelled or completed: append `AircraftReturnedToService` |
+| `flight-ops` | `AircraftGrounded` | in one transaction, mark `CANCELED` every flight of the aircraft that departs after the grounding and is `PENDING` or `SCHEDULED`, and write one `FlightOperationCanceled` per flight to the outbox | none: a cancelled flight stays cancelled when the aircraft returns (reassignment is not required); a new SFO Saga books it again |
+| `airports-routes` | `FlightOperationCanceled` | release the flight's departure slot (`ReleaseDepartureSlotUseCase`, already idempotent) and publish `DepartureSlotReleased` | none: releasing is the compensation of T2 |
+| `aircraft-maintenance` | `FlightOperationCanceled` | append `AircraftReleased` for the flight (the step T3 compensation, already idempotent) | none |
+
+**Pivot and recovery.** The pivot is the append of `AircraftGrounded`: once it is in the stream, the
+aircraft is grounded and every later step must happen. Those steps can only be retried, never refused
+by a business rule (cancelling a future flight and releasing a slot cannot fail on the rules), so the
+Saga recovers forward: a consumer that fails retries 3 times, then the message waits in its dead-letter
+queue until it is reprocessed. A flight that has already departed (`IN_FLIGHT`, `COMPLETED`) is not
+cancelled. The only compensation is `AircraftReturnedToService`, when the unscheduled record turns out
+not to be needed.
+
+**Idempotency.** `flight-ops` cancels only flights not yet cancelled, so a repeated `AircraftGrounded`
+cancels nothing new and publishes nothing. A repeated `FlightOperationCanceled` finds the slot already
+free and the aircraft already released, as a repeated compensation of the SFO Saga does today.
+
+**Against SFO Sagas running at the same time.** An SFO Saga that reaches T3 after the grounding is
+refused there: the aircraft is grounded, and the window overlaps the record. A Saga that
+passed T3 just before the grounding still has its flight `PENDING`, which `flight-ops` cancels with the
+others. Its T4 must therefore change the flight to `SCHEDULED` only while it is still `PENDING` (a
+conditional update on the semantic lock of T1); if GAUM cancelled it first, T4 finds `CANCELED` and
+the Saga compensates T3 and T2, which are idempotent, so nothing is released twice.
+
+### 3.3 Sequence
 
 ```mermaid
 sequenceDiagram
-    participant Eng as Maintenance Engineer
+    actor Eng as Maintenance engineer
     participant AM as aircraft-maintenance
+    participant ES as Aircraft event store
     participant MQ as RabbitMQ
     participant FO as flight-ops
     participant AR as airports-routes
 
-    Eng->>AM: POST unscheduled maintenance
-    AM->>AM: Record maintenance & append AircraftGrounded
-    AM->>MQ: Publish AircraftGrounded
-    MQ->>FO: Deliver AircraftGrounded
-    loop Each future flight of aircraft
-        FO->>FO: Cancel flight (CANCELED)
-        FO->>MQ: Publish FlightOperationCancelled
-        MQ->>AR: Deliver FlightOperationCancelled
-        AR->>AR: Release departure slot
-        AR->>MQ: Publish DepartureSlotReleased
+    Eng->>AM: POST /api/maintenance/records (UNSCHEDULED)
+    AM->>ES: append MaintenanceWindowSet + AircraftGrounded (expected version)
+    AM-->>Eng: 201 Created
+    ES-->>AM: projection reads the new events
+    AM->>MQ: aircraft.grounded
+    MQ->>FO: aircraft.grounded
+    FO->>FO: cancel future PENDING or SCHEDULED flights, outbox: flight.canceled per flight
+    loop each cancelled flight
+        FO->>MQ: flight.canceled
+        par slot
+            MQ->>AR: flight.canceled
+            AR->>AR: release departure slot (idempotent)
+            AR->>MQ: slot.released
+        and aircraft
+            MQ->>AM: flight.canceled
+            AM->>ES: append AircraftReleased (idempotent)
+        end
+    end
+    Note over AM,AR: A failing consumer retries 3 times, then the message waits in its dead-letter queue
+    opt record cancelled or completed
+        AM->>ES: append AircraftReturnedToService
+        AM->>MQ: aircraft.returned
+        MQ->>FO: aircraft.returned
     end
 ```
 
-**Orchestration (SFO) vs Choreography (GAUM):**
-- **SFO uses Orchestration** because the caller waits synchronously (`201` / `409` / `503`), the step order and compensations (T1–T4) are strict and conditional, and centralising state in `saga_instance` makes recovery and debugging straightforward.
-- **GAUM uses Choreography** because grounding an aircraft is a broadcast domain fact with independent downstream reactions, no strict synchronous response is required from all consumers, and adding new listeners later requires no change to `aircraft-maintenance`.
+### 3.4 Orchestration (SFO) against Choreography (GAUM)
+
+| | SFO, orchestrated | GAUM, choreographed |
+|---|---|---|
+| Who waits | the planner, for 201, 409 or 503 | nobody: the engineer gets 201 when the aircraft is grounded |
+| Steps | a strict order (T1, T2, T3, T4), and a refusal in any step undoes the earlier ones | one fact, then independent reactions in parallel (slots, aircraft) |
+| Refusals by a rule | at T2 and T3, so compensations are conditional and ordered | none after the pivot; failures are only retried |
+| State of the Saga | one row in `saga_instance`, which a replica resumes or compensates after a restart | no single row: each service's state, and the queues and dead-letter queues between them |
+| Coupling | `flight-ops` knows every participant and its commands | `aircraft-maintenance` knows no consumer; a new reaction (warning the crew) is a new consumer, with no change to the publisher |
+| Debugging | the Saga's state and one trace | the GAUM id across the logs of three services |
+
+SFO is orchestrated because a user waits for one answer, the order matters, and a refusal at T2 or T3
+must undo the earlier steps in the reverse order, which a single owner of the Saga's state does
+reliably, including after a restart. GAUM is choreographed because grounding is a fact that cannot be
+refused once recorded, its reactions are independent of each other and can only be retried, and no one
+waits for them to finish. A coordinator would add a component to keep available and a dependency of
+`aircraft-maintenance` on every consumer, for no decision to take.
 
 ## 4. Architecture Diagrams (C4 & Dynamic Views)
 
@@ -216,14 +288,33 @@ stateDiagram-v2
 
 ## 5. Resilience Table (WP3)
 
+**Authors:** Vasco Magolo (the calls of `flight-ops` to `airports-routes` and the degradation), Diogo
+Nogueira (the other interactions, 5.1 and 5.2).
+
+Every interaction between components, synchronous (HTTP) or asynchronous (RabbitMQ), with what can go
+wrong and what is done about it. Patterns are applied where a failure is expected and its effect can be
+bounded, not everywhere: an interaction without a breaker or a retry says why.
+
 | Interaction | Failure Modes | Patterns Applied | Configuration (G = 7) | Rationale |
 |---|---|---|---|---|
 | `flight-ops → airports-routes` (HTTP/AMQP T2, C2, C5) | Latency, outage, broker timeout | Timeout, Bulkhead, Circuit Breaker, Retry (exp backoff + jitter), Fallback | **3 attempts** (100ms base, 2x, 0.5 jitter), **50%** failure rate over **17 calls**, **950 ms** timeout, bulkhead 10 concurrent / 100 ms wait | Mandatory Table 1 values; domain 404/409 bypass retry and CB |
 | `flight-ops` query side when `airports-routes` CB is OPEN | Downstream outage | Fallback (last-known cache + stale headers) | `X-Data-Stale: true`, `X-Stale-Source: airports-routes`, `Warning: 110 - "Response is Stale"` | Keeps reads available while clearly flagging stale data |
 | `flight-ops` command side when `airports-routes` CB is OPEN | Downstream outage | Fail-fast | `503 Service Unavailable`, `Retry-After: 30` | Prevents starting doomed SFO Sagas |
+| `flight-ops → aircraft-maintenance`, step T3 and its compensation (command `flightcopy.record` over RabbitMQ) | no replica answers (stopped, restarting), its database down (F2), the broker slow | Timeout, one resend, compensation, retry of the compensation | reply timeout and message expiry **5 s** (`aisafe.commands.timeout-ms`); resent **once**; a compensation that fails is stored and sent again every **5 s**; a Saga left halfway is claimed by any replica every **10 s** | T3 is idempotent per flight (ADR 0010), so a resend is safe; it covers a replica that took the command and stopped (experiment 1: the Saga was confirmed after 5.1 s). The expiry stops a command from being decided after the orchestrator gave up. No circuit breaker: the queue is shared by three replicas, so one replica down is not an outage of the service, and with the database down the service still answers (F2: 503 within 6 s) |
+| `aircraft-maintenance → its event store` (shared PostgreSQL) | database down or unreachable | Timeout, Fallback | wait for a connection **1 s** (`SharedDatabase`); reading one aircraft falls back to the replica's projection; writes and T3 fail | Hikari's default of 30 s held the T3 consumers far past the 5 s of a command (first F2 run, 5.2); 1 s is enough for a pool on the same network. The projection keeps reads answered (ADR 0009) |
+| `flight-ops → Saga store`, `airports-routes → slot store` (shared PostgreSQL) | database down or unreachable | Timeout | wait for a connection **1 s** (`SharedDatabase`) | as above: a request fails at once instead of holding a thread for 30 s |
+| Domain events of A2 (`<service>.events`, from each service's outbox) | broker down | Retry until published | outbox read every **500 ms** (`aisafe.replication.dispatch-interval-ms`) | an event waits in the database of its service and is published late, never lost |
+| `aircraft.*` events, from the aircraft's event store | broker down, a replica that stops in the middle of a batch | Retry from a checkpoint | every **500 ms** after the checkpoint shared by the replicas | a batch not published is published again by any replica; the read models ignore a change not later than the one they hold |
+| Read models of A2 (consumers of the events) | an event lost or applied late | Reconciliation | checked against the owner every **60 s**, a full snapshot every **5 min** | a read model that missed an event is repaired without anyone acting |
+| Replica to replica over HTTP (A1 query forwarding and replication, `/internal`) | peer down or slow | Timeout, Retry with exponential backoff, Circuit Breaker per peer | connect **500 ms**, read **2 s** (writes **10 s**); **1** retry after **100 ms**; the breaker opens after **3** failures in a row, for **10 s** | AP (Assignment 1): a query is answered with the peers that answered, and a dead peer stops costing time after 3 failures |
+| Service tokens (Client Credentials, Keycloak) | Keycloak down or slow | Timeout, cache, Retry | connect **1 s**, read **3 s**; renewed at 4/5 of the token's life; when that fails, the current token is used until **5 s** before it expires, and Keycloak is asked again after **5 s** | a token lasts 15 min, so Keycloak can be down for most of that without the internal calls failing |
+| Validation of user tokens (JWKS of Keycloak) | Keycloak down | Timeout, cache | connect **1 s**, read **3 s**; the keys are kept in memory | tokens are validated locally: Keycloak is needed only to fetch a key the service has not seen |
+| Client → entry → replicas (Envoy in k3s, nginx in compose) | replica down, stopped or slow | Timeout, Retry on another replica | k3s: a GET is tried on up to **3** replicas, **5 s** each, **60 s** in all; a write is repeated only when it never reached a replica; compose: connect timeout **1 s**, the next replica on a connection error | a read is safe to repeat, a write may already have been applied. Experiment 1 shows the gap in compose: reads of a stopped replica waited 27 s |
 | AMQP dead letters | Poison message / expired command | Retry, then DLQ (`aisafe.dead-letter`, `<service>.dead-letter`) | listener retry: **3 attempts**, after 1 s and 2 s; then `default-requeue-rejected = false`; `delivery-limit = 5` for a consumer that dies holding the message; commands expire after 5 s | A failure that passes (a busy database) does not lose the event; one that stays stops after 3 s instead of looping. Inspected and reprocessed with `deploy/dead-letters.py` (5.1) |
 
 ### 5.1 Dead Letters: Inspecting and Reprocessing
+
+**Author:** Diogo Nogueira.
 
 `deploy/dead-letters.py` reads the dead-letter queues through the RabbitMQ management API
 (`deploy/README.md`, "Dead letters", has the commands for compose and for the cluster):
@@ -250,6 +341,8 @@ replica, where it failed again and returned marked as reprocessed. A valid event
 
 
 ### 5.2 Failure Experiments
+
+**Author:** Diogo Nogueira.
 
 Both were run with `deploy/compose/experiment.py`, in the compose environment of `deploy/compose/up.sh`
 (three replicas of each service, the three PostgreSQL stores, RabbitMQ, Keycloak), on 23 December 2026.
