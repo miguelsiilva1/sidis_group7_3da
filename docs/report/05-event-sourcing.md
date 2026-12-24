@@ -1,4 +1,4 @@
-# Report section: Event Sourcing of the aircraft and step T3 (WP1 c, a and d)
+# 5. Event Sourcing of the aircraft and step T3 (WP1)
 
 **Author of this section:** Diogo Nogueira.
 
@@ -26,14 +26,14 @@ flowchart LR
     P2 --> MQ
 ```
 
-## The events
+## 5.1 The events
 
 One stream per aircraft, keyed by its registration (`CS-TKA`), numbered 1, 2, 3 and so on.
 
 | Event | Appended by | Fields |
 |---|---|---|
 | `AircraftRegistered` | register (`POST /api/aircrafts`), import | model, manufacturing date, status, seats, range, features |
-| `AircraftDetailsChanged` | update (`PUT /api/aircrafts/{id}`) | model, manufacturing date, seats, range, features (all of them) |
+| `AircraftDetailsChanged` | update (`PATCH /api/aircrafts/{id}`) | model, manufacturing date, seats, range, features (all of them) |
 | `AircraftStatusChanged` | update, when the status changes | status |
 | `AircraftRemoved` | delete | none; the stream stays, and registering the aircraft again continues it |
 | `AircraftReserved` | T3 (`flightcopy.record` from the SFO Saga) | flight id, departure, arrival |
@@ -44,11 +44,10 @@ One stream per aircraft, keyed by its registration (`CS-TKA`), numbered 1, 2, 3 
 
 The brief's examples map to these: `ReservationReleased` is `AircraftReleased`, and
 `MaintenanceRecorded` is `MaintenanceWindowSet`. `AircraftGrounded` and `AircraftReturnedToService`
-belong to the GAUM Saga, which is designed but not implemented (section 3 of
-[saga-and-observability.md](saga-and-observability.md)); today a status change is
+belong to the GAUM Saga, which is designed but not implemented ([section 4](04-gaum-saga.md)); today a status change is
 `AircraftStatusChanged`.
 
-## Requirements of WP1 c
+## 5.2 Requirements of WP1 c
 
 **A store owned by the service and shared by its replicas.** The events are in one PostgreSQL
 (`postgres-aircraft-maintenance`), which only `aircraft-maintenance` reaches. The three replicas append
@@ -66,8 +65,7 @@ order and a projection reading "after position p" never misses an event.
 
 **Who caused each event.** Every row records the `principal` of the JWT (for example `operator`), the
 service it came through when another service sent it (`via`), and the correlation id. A T3 command is
-sent with the service token of `flight-ops` (section "User token or service token" of
-[security-and-deployment.md](security-and-deployment.md)), so its events record `service:flight-ops`
+sent with the service token of `flight-ops` ([section 8.3](08-security.md)), so its events record `service:flight-ops`
 with `via` `flight-ops`; the correlation id leads to the Saga in `flight-ops`, which knows the user who
 scheduled the flight. The sample data is recorded as `system`. The store is the audit trail: `GET /api/v3/aircraft/{id}/events` returns the
 whole history with these fields, to `ADMIN` and `AUDITOR` only.
@@ -104,7 +102,7 @@ from then on, and an upcaster would add `"route": null` to the version 1 events 
 event of an unknown type, or of a version newer than the code knows, is refused instead of being
 guessed (a replica of an older release reading the store).
 
-## Step T3 on the aircraft's stream (WP1 a)
+## 5.3 Step T3 on the aircraft's stream (WP1 a)
 
 T3 reserves the aircraft for the flight's window by appending to the aircraft's stream, so the rules
 are checked against every reservation, whichever replica decides. The rules, in `AircraftSchedule`:
@@ -123,11 +121,10 @@ T2 and T1. The compensation of T3 is a `CANCELED` copy of the flight, which appe
 stream: a repeated reservation, refusal or release finds its decision already there, answers the same,
 and appends nothing. A release that arrives before its reservation (the command was late) is recorded,
 and the reservation that comes after it is refused, so a flight that was compensated never holds the
-aircraft. In the first failure experiment (section 5.2 of
-[saga-and-observability.md](saga-and-observability.md)), a T3 command was decided a second time when
+aircraft. In the first failure experiment ([section 6.2](06-resilience.md)), a T3 command was decided a second time when
 the stopped replica came back, and no event was appended.
 
-## Evidence
+## 5.4 Evidence
 
 **Tests.** They run on H2 in PostgreSQL mode, and the store's contract also runs on a real
 PostgreSQL 18 with Testcontainers.
@@ -149,7 +146,7 @@ aircraft on one day and checks that the fifth is refused with its reason kept in
 compensated (R1). The `aisafe-a3-security` collection checks that `AUDITOR` reads the event history
 and `FLIGHT_PLANNER` does not.
 
-## Limits
+## 5.5 Limits
 
 - With the event store down, an aircraft cannot change and T3 refuses every flight. Reads are answered
   from the replica's projection in compose; in k3s the readiness of the replicas follows the store, so

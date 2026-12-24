@@ -62,13 +62,14 @@ the unit tests.
 ## Access-control matrix (role × endpoint)
 
 Taken from the `SecurityConfig` of each service, with the role hierarchy applied. Any endpoint not
-listed needs a valid token, except health and the API documentation (`/v3/api-docs`, `/swagger-ui`).
+listed needs a valid token, except health, the metrics and the API documentation (`/v3/api-docs`, `/swagger-ui`).
 
 ### airports-routes
 
 | Endpoint | ADMIN | FLIGHT_PLANNER | MAINTENANCE_ENGINEER | AUDITOR | ATCC | BACKOFFICE_OPERATOR | MAINTENANCE_TECHNICIAN | MAINTENANCE_SUPERVISOR | SERVICE |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | `/internal/replicas/**` |  |  |  |  |  |  |  |  | ✓ (own token) |
+| `PUT /internal/flights/*` |  |  |  |  |  |  |  |  | ✓ (flight-ops only) |
 | `/internal/**` |  |  |  |  |  |  |  |  | ✓ |
 | `POST /api/airports` | ✓ |  |  |  |  | ✓ |  |  |  |
 | `POST /api/airports/import` | ✓ |  |  |  |  | ✓ |  |  |  |
@@ -104,6 +105,7 @@ listed needs a valid token, except health and the API documentation (`/v3/api-do
 | Endpoint | ADMIN | FLIGHT_PLANNER | MAINTENANCE_ENGINEER | AUDITOR | ATCC | BACKOFFICE_OPERATOR | MAINTENANCE_TECHNICIAN | MAINTENANCE_SUPERVISOR | SERVICE |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | `/internal/replicas/**` |  |  |  |  |  |  |  |  | ✓ (own token) |
+| `PUT /internal/flights/*` |  |  |  |  |  |  |  |  | ✓ (flight-ops only) |
 | `/internal/**` |  |  |  |  |  |  |  |  | ✓ |
 | `GET /api/v3/aircraft/*/state` | ✓ | ✓ |  | ✓ | ✓ | ✓ |  |  |  |
 | `GET /api/v3/aircraft/*/events` | ✓ |  |  | ✓ |  |  |  |  |  |
@@ -155,6 +157,7 @@ listed needs a valid token, except health and the API documentation (`/v3/api-do
 | `/internal/replicas/**` |  |  |  |  |  |  |  |  | ✓ (own token) |
 | `/internal/**` |  |  |  |  |  |  |  |  | ✓ |
 | `POST /api/flights/import` | ✓ |  |  |  |  | ✓ |  |  |  |
+| `POST /api/v2/flights/import` | ✓ |  |  |  |  | ✓ |  |  |  |
 | `POST /api/flights` (v2, deprecated) | ✓ | ✓ |  |  | ✓ |  |  |  |  |
 | `POST /api/v2/flights` (deprecated) | ✓ | ✓ |  |  | ✓ |  |  |  |  |
 | `POST /api/v3/flights` | ✓ | ✓ |  |  | ✓ |  |  |  |  |

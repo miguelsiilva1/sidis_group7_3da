@@ -56,7 +56,7 @@ summary are in `docs/report/experiments/load-k6-k3s-20261224T134212/`.
 | 5xx at the entry (Prometheus, Envoy) | 0 for each service | availability >= 99.5% | yes |
 
 The script reads only (flights v3 and v2, routes, aircraft). The capacity for writes is measured by the
-steady state of the failure experiments (report section 5.2): 4 clients without pause gave about 27 SFO
+steady state of the failure experiments (report section 6.2): 4 clients without pause gave about 27 SFO
 Sagas a second with p95 0.26 s in the same cluster, each Saga a flight, T2, T3 and their messages. Neither
 run reached a limit of the laptop: the load that breaks the SLOs was not looked for.
 

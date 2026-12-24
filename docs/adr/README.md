@@ -13,5 +13,5 @@ group has not agreed on it yet.
 | [0006](0006-mutual-tls.md) | Mutual TLS in the services, with a private CA made by a script | Accepted |
 | [0007](0007-shared-stores.md) | One small PostgreSQL per service, only for what its replicas must share | Accepted |
 | [0008](0008-blue-green-flight-ops.md) | Blue-Green of flight-ops with the data copied between the two colours | Accepted |
-| [0009](0009-aircraft-event-sourcing.md) | The aircraft from its event stream: a projection on every replica, no A1 replication | Proposed |
-| [0010](0010-aircraft-reservation-t3.md) | Step T3 on the aircraft's stream: turnaround, R1 and planned maintenance | Proposed |
+| [0009](0009-aircraft-event-sourcing.md) | The aircraft from its event stream: a projection on every replica, no A1 replication | Accepted |
+| [0010](0010-aircraft-reservation-t3.md) | Step T3 on the aircraft's stream: turnaround, R1 and planned maintenance | Accepted |
