@@ -31,7 +31,6 @@ import datetime as dt
 import json
 import os
 import pathlib
-import random
 import re
 import ssl
 import subprocess
@@ -218,8 +217,15 @@ def main():
     out = ROOT / "target" / "experiments" / f"{args.experiment}{'-k3s' if CLUSTER else ''}-{time.strftime('%Y%m%dT%H%M%S')}"
     out.mkdir(parents=True)
 
-    # Each Saga has its own day: no rule of T2 or T3 refuses it in the steady state
-    first_day = dt.date(2030, 1, 1) + dt.timedelta(days=random.randrange(0, 15000))
+    # Each Saga has its own day: no rule of T2 or T3 refuses it in the steady state. The days start
+    # after the last flight of the aircraft, so that a cluster kept from an earlier run (k3s) has
+    # none of them
+    last_day = dt.date(2029, 12, 31)
+    for aircraft in AIRCRAFT:
+        _, body, _, _ = http("GET", f"{ENTRY}/api/v3/flights?aircraftId={aircraft}", tokens.get("planner"))
+        for f in (body or {}).get("_embedded", {}).get("flightV3ResponseList", []):
+            last_day = max(last_day, dt.date.fromisoformat(f["departureDateTime"][:10]))
+    first_day = last_day + dt.timedelta(days=1)
     counter = iter(range(10 ** 6))
     lock = threading.Lock()
     sagas, reads, timeline = [], [], []
@@ -433,7 +439,7 @@ def write(out, args, experiment, sagas, reads, timeline, start, flights, decisio
                      f"`{trace_of(s['correlation'], logs)}` | {s['message'].replace('|', '/')} |")
     if not failed:
         lines.append("| none | | | | | | |")
-    lines += ["", "The requests, the reads and the containers' logs of the run are beside this file.", ""]
+    lines += ["", "The requests and the reads of the run are beside this file; the runner keeps the containers' logs in target/experiments.", ""]
     (out / "summary.md").write_text("\n".join(lines))
 
 
