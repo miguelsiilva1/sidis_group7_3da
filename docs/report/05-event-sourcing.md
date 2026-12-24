@@ -1,4 +1,4 @@
-# Report section: Event Sourcing of the aircraft and step T3 (WP1 c, a and d)
+# 5. Event Sourcing of the aircraft and step T3 (WP1)
 
 **Author of this section:** Diogo Nogueira.
 
@@ -25,14 +25,14 @@ flowchart LR
     P2 --> MQ
 ```
 
-## The events
+## 5.1 The events
 
 One stream per aircraft, keyed by its registration (`CS-TKA`), numbered 1, 2, 3 and so on.
 
 | Event | Appended by | Fields |
 |---|---|---|
 | `AircraftRegistered` | register (`POST /api/aircrafts`), import | model, manufacturing date, status, seats, range, features |
-| `AircraftDetailsChanged` | update (`PUT /api/aircrafts/{id}`) | model, manufacturing date, seats, range, features (all of them) |
+| `AircraftDetailsChanged` | update (`PATCH /api/aircrafts/{id}`) | model, manufacturing date, seats, range, features (all of them) |
 | `AircraftStatusChanged` | update, when the status changes | status |
 | `AircraftRemoved` | delete | none; the stream stays, and registering the aircraft again continues it |
 | `AircraftReserved` | T3 (`flightcopy.record` from the SFO Saga) | flight id, departure, arrival |
@@ -43,9 +43,9 @@ One stream per aircraft, keyed by its registration (`CS-TKA`), numbered 1, 2, 3 
 
 The brief's `ReservationReleased` is `AircraftReleased` and `MaintenanceRecorded` is
 `MaintenanceWindowSet`; `AircraftGrounded` and `AircraftReturnedToService` belong to the GAUM design
-(section 3).
+([section 4](04-gaum-saga.md)).
 
-## Requirements of WP1 c
+## 5.2 Requirements of WP1 c
 
 - **A store owned by the service and shared by its replicas.** One PostgreSQL that only
   `aircraft-maintenance` reaches; the three replicas append to it, so the expected version is checked in
@@ -74,7 +74,7 @@ The brief's `ReservationReleased` is `AircraftReleased` and `MaintenanceRecorded
   read. If `AircraftReserved` gained a `route`, version 2 would be written and an upcaster would add
   `"route": null` to version 1 events. An unknown type or a newer version is refused, not guessed.
 
-## Step T3 on the aircraft's stream (WP1 a, d)
+## 5.3 Step T3 on the aircraft's stream (WP1 a, d)
 
 T3 appends the reservation to the aircraft's stream, so its rules (`AircraftSchedule`) see every
 reservation whichever replica decides: a **turnaround of 37 min** (`30 + G`) around every other flight,
@@ -85,10 +85,10 @@ compensation of T3 appends `AircraftReleased`.
 
 **Idempotency.** The decision is kept per flight in the stream: a repeated reservation, refusal or
 release finds it, answers the same and appends nothing. A release that arrives before its reservation is
-recorded, and the late reservation is refused. In experiment 1 (section 5.2) a T3 decided a second time
+recorded, and the late reservation is refused. In experiment 1 ([section 6.2](06-resilience.md)) a T3 decided a second time
 appended nothing.
 
-## Evidence
+## 5.4 Evidence
 
 The tests run on H2 in PostgreSQL mode, and the store's contract also on PostgreSQL 18 (Testcontainers).
 
@@ -106,4 +106,4 @@ The tests run on H2 in PostgreSQL mode, and the store's contract also on Postgre
 
 The Postman collection `aisafe-a3-saga` checks R1 end to end (the fifth flight of a day refused and
 compensated), and `aisafe-a3-security` that `AUDITOR` reads the history and `FLIGHT_PLANNER` does not.
-The limits are in [known-limitations.md](known-limitations.md).
+The limits are in [section 11](11-known-limitations.md).
