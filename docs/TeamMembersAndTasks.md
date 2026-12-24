@@ -18,10 +18,12 @@ must understand the whole system, not only the part they own.
 | Part                                                                               | Owner          | Monolith work packages                             |
 | ---------------------------------------------------------------------------------- | -------------- | -------------------------------------------------- |
 | aircraft-maintenance: aircraft and aircraft models                                 | Diogo Nogueira | WP1A, WP1B, US223                                  |
-| aircraft-maintenance: maintenance                                                  | Rui Marinheiro | WP4A, WP4B                                         |
+| aircraft-maintenance: maintenance                                                  | Diogo Nogueira | WP4A, WP4B                                         |
 | airports-routes                                                                    | Miguel Silva   | WP2A, WP2B, WP3A, WP3B (US214-US216), US227, US228 |
 | flight-ops (with the scheduling Saga)                                              | Vasco Magolo   | WP3B (US212, US213), US229                         |
 | login, `common` (forwarding, replication, security, audit), cluster and deployment | Diogo Nogueira | -                                                  |
+
+The maintenance part of aircraft-maintenance was first given to Rui Marinheiro, who did not do it; Diogo Nogueira did.
 
 ### Assignment 2
 
