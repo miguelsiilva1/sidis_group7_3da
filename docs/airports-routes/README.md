@@ -38,6 +38,11 @@ checked by `ArchitectureTest`. What the distribution added:
 | `RouteInternalController`, `ViewRouteForServicesUseCase`                             | `routes`                       | Route data for other services and for the peers (C2)                                 |
 | `*ReplicaHandler`, `RouteReplicaSender`                                              | `*/infrastructure/replication` | What is copied to other replicas, and how a received copy is applied                 |
 | `PeerForwardingAdvice`, `PeerClient`, `ReplicaGatherer`, `Replicator`, `ReplicaSync` | `common`                       | Forwarding and replication shared by every service                                   |
+| `ReserveSlotCommandHandler`, `ReleaseSlotCommandHandler`, and their use cases | `slots` | Step T2 of the SFO Saga and its compensation (Assignment 3) |
+| `SlotReservationJdbcRepository`, `JdbcSlotCapacities` | `slots/infrastructure/slotstore` | The departure slots, in the PostgreSQL shared by the replicas ([ADR 0002](../adr/0002-departure-slot-capacity.md)) |
+
+The diagram shows the service as it runs now, with events on. `HttpFleet`, `GatheredRoutes` and
+`GatheredFlightCopies`, which ask over HTTP, are used only when events are off.
 
 ## 3. Domain model
 
