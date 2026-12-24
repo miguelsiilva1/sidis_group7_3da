@@ -151,8 +151,9 @@ and `FLIGHT_PLANNER` does not.
 
 ## Limits
 
-- With the event store down, an aircraft cannot change and T3 refuses every flight; reads are answered
-  from the replica's projection (experiment F2).
+- With the event store down, an aircraft cannot change and T3 refuses every flight. Reads are answered
+  from the replica's projection in compose; in k3s the readiness of the replicas follows the store, so
+  the entry refuses them with 503 (experiment F2, ADR 0009).
 - A replica's listings show a change made on another replica up to half a second later. Reading the
   aircraft itself always comes from its stream.
 - The events of T3 name the service, not the planner: finding who scheduled a flight takes the

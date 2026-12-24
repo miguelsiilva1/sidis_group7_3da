@@ -540,3 +540,32 @@ cluster kept across runs, with about 3700 flights, the steady-state p50 of a Sag
 - **Distributed tracing:** `spring-boot-starter-opentelemetry` exports traces over OTLP HTTP via Spring Boot 4's `management.opentelemetry.tracing.export.otlp.endpoint` (`http://jaeger.observability:4318/v1/traces`). W3C `traceparent` propagates across HTTP calls, RabbitMQ (`spring.rabbitmq.template.observation-enabled=true`, `spring.rabbitmq.listener.simple.observation-enabled=true`, and `CommandBus`'s reply `RabbitTemplate`), and Resilience4j's `TimeLimiter` virtual thread via `ContextSnapshotFactory.getInstance().captureAll()` so **T2 (`slot.reserve`) stays inside the parent HTTP trace**.
 - **Health checks** (Diogo Nogueira): liveness is the state of the application only, so a replica is not restarted because a database is down (restarting does not bring it back). Readiness (`/actuator/health/readiness`, and `/readyz` on the service port, which the Envoy entry checks every second) also includes the replica's H2 (`db`), the PostgreSQL its replicas share (`sharedStore`, `SharedStoreHealthIndicator`) and RabbitMQ (`rabbit`), as WP2 asks; without them Spring Boot puts only the application's state in readiness, which `ReadinessTest` showed (200 with the event store closed). A replica that cannot reach them leaves the entry until they are back.
 - **Alerts (`deploy/observability/alerts.yml`):** `SagaCompensationRateHigh` (> 5% over 5m), `CircuitBreakerOpen` (> 1m, incl. `half_open`), `LatencyP95High` (p95 > 500 ms over 5m for 1m).
+
+#### Dashboards, alerts and a complete trace
+
+**Author:** Diogo Nogueira (the captures of the experiments of section 5.2, in the k3s cluster).
+
+The dashboard `AISafe` (`deploy/observability/aisafe.json`, provisioned in Grafana) shows on one page the
+firing alerts, the requests per second and the 5xx rate of each service, the p50, p95 and p99 latency of
+each one against the 500 ms of the SLO, the Sagas ended and the share compensated over 5 minutes, the
+circuit breakers not closed, the messages waiting in each queue, the replicas the entry sees as ready, and
+the logs (Loki) that contain a trace id, Saga id or any text typed in its box; a `traceId` in a log line
+opens the trace in Jaeger.
+
+![The AISafe dashboard during F2 in k3s: alerts, requests, 5xx rate and latency](experiments/database-k3s-20261224T130116/grafana-1.jpg)
+
+During F2 (above, 13:01:37 to 13:02:07 UTC) the 5xx rate of aircraft-maintenance and flight-ops rose and
+the latency of both went above the 500 ms line; `LatencyP95High` and `SagaCompensationRateHigh` fired.
+Below, the same run: the ready replicas of aircraft-maintenance went from 3 to 0 and back, and its
+commands waited in their queue while the database was down.
+
+![The AISafe dashboard during F2 in k3s: Sagas, queues and ready replicas](experiments/database-k3s-20261224T130116/grafana-2.jpg)
+
+The trace below is one SFO Saga refused in F2, with its compensation, as one trace across the three
+services (trace `16ee8065ebe60b9c73b7fe1ba10758b7`): the HTTP request to flight-ops, T2 sent to
+airports-routes and received there, the T3 command received by `aircraft-maintenance-1` and failing after
+1 s, the same command on `aircraft-maintenance-0`, and the compensation of T2 (`slot.release`) on
+airports-routes, 13 spans in 2.2 s. The `traceparent` travels in the AMQP headers of each command, so the
+consumers' spans are children of the orchestrator's.
+
+![The trace of an SFO Saga refused in F2, with the compensation of T2, in Grafana's Jaeger view](experiments/database-k3s-20261224T130116/jaeger-saga-refused.jpg)
