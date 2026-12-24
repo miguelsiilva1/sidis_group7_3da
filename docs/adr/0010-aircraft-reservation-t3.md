@@ -48,6 +48,21 @@ for the same aircraft on two replicas, or on one, could both be accepted.
 - **Who**: the command runs as the service that sent it (`service:flight-ops`, the RabbitMQ user
   the broker checked), and that is the principal the event records.
 
+## Alternatives
+- **A table of reservations in PostgreSQL with an exclusion constraint** (`tstzrange` overlap):
+  the database would refuse overlapping windows by itself, but the turnaround, the 4 flights of a
+  UTC day and the maintenance windows are not expressible as one constraint, and the reservations
+  would live outside the aircraft's stream, so they would not be part of its history nor of its
+  state at an instant (`GET /api/v3/aircraft/{id}/state?at=`).
+- **A lock on the aircraft while deciding** (`SELECT ... FOR UPDATE`): also correct, but every T3 of
+  the aircraft waits for the one deciding, a replica that dies holding it delays the others until
+  the database notices, and the statement asks for the expected version when appending (WP1 c),
+  which already detects the conflict.
+- **The rules in flight-ops, the orchestrator**: it has the flights, but not the maintenance of
+  the aircraft, and two orchestrator replicas would still race. The statement places them in T3.
+- **The "maintenance due" report as the maintenance window**: rejected as said above, it says
+  whether an aircraft is late now, not whether a future window is free.
+
 ## Consequences
 - The reservation events change neither the details nor the status of the aircraft, so no
   `aircraft.*` event of Assignment 2 is published for them. They do raise the stream's version,
