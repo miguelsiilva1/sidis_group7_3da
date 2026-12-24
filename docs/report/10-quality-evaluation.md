@@ -66,6 +66,6 @@ Quality evaluation using **ISO/IEC 25010:2023** (the current published edition o
 | **Response measure** | 10 Pact interactions verified; intentional rename of `slotNumber`/`distanceKm` caught 2/2 failing contract tests; Blue-Green test recorded 0/8395 failed requests ([section 9](09-deployment-and-governance.md)); full GitHub Actions pipeline green |
 
 **Implemented mechanisms & evidence:**
-- GitHub Actions pipeline confirmed green on the repository (`3f41653`), covering unit tests, Compose/TLS/Newman, Docker image publishing, Pact contracts, alert tests, and k3s Blue-Green rollback.
+- GitHub Actions pipeline confirmed green on the repository (`51f3301`, 24 December 2026), covering unit tests, Compose/TLS/Newman, Docker image publishing, Pact contracts, alert tests, and k3s Blue-Green rollback.
 - `FlightV3ControllerTest` verifies v3 `{code, reason, changedAt}` object (persisted `statusChangedAt`, Saga `lastError`) and RFC 9745 `Deprecation: @1797984000`, `Sunset`, `Link` headers on `GET`/`POST`, `/import` (`201` and `403`), and `400` errors.
 - `docs/openapi/flight-ops.json` documents `/api/flights`, `/api/v2/flights` (deprecated), `/api/v2/flights/import`, and `/api/v3/flights`.

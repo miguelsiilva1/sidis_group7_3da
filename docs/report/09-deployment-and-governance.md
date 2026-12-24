@@ -19,7 +19,7 @@ Measured on one node, from an empty machine:
 |---|---|
 | Installation from scratch | 2 min 12 s |
 | TLS checks | 20 of 20 |
-| Postman collections (22/12/2026) | 415 of 415 assertions |
+| Postman collections (24/12/2026, on the runner) | 442 of 442 assertions |
 | Requests while replicas are stopped | 0 failed of 8163 |
 
 The installation on three machines has not been repeated since Keycloak and mutual TLS were added.
@@ -28,15 +28,15 @@ The installation on three machines has not been repeated since Keycloak and mutu
 
 | Stage | State |
 |---|---|
-| Build and unit tests (1412) | done |
+| Build and unit tests (1416) | done |
 | Whole system in Docker Compose, TLS checks and Postman collections with Newman | done |
 | Images built and published in the GitHub registry, tagged with the commit | done |
 | Contract tests, and the tests of the alerts | done |
 | Deployment to a k3s cluster created on the runner, with the checks and a Blue-Green rollback | done |
 
 GitHub cannot reach a cluster at home, so the pipeline creates one on the runner with the same script that deploys
-anywhere else (ADR 0004). In the run of 24/12/2026 every stage passed in 14 minutes; the Blue-Green deployment had
-5303 requests and 0 failed.
+anywhere else (ADR 0004). In the run of 24/12/2026 every stage passed in 12 minutes; the Blue-Green deployment had
+5396 requests and 0 failed.
 
 ## 9.3 Contracts
 
