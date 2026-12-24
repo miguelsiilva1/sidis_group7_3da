@@ -2,11 +2,10 @@
 
 **Author of this section:** Diogo Nogueira.
 
-The aircraft instance aggregate of `aircraft-maintenance` is persisted with Event Sourcing: no row of it
-is ever updated. Every change is an event appended to the aircraft's stream, and the aircraft is what
-replaying its stream gives. The decisions are in [ADR 0009](../adr/0009-aircraft-event-sourcing.md)
-(the store, the projections, no A1 replication of aircraft) and
-[ADR 0010](../adr/0010-aircraft-reservation-t3.md) (the reservations of step T3).
+The aircraft aggregate of `aircraft-maintenance` is persisted with Event Sourcing: every change is an
+event appended to the aircraft's stream, and the aircraft is what replaying it gives. The decisions are
+in [ADR 0009](../adr/0009-aircraft-event-sourcing.md) (store, projections) and
+[ADR 0010](../adr/0010-aircraft-reservation-t3.md) (the reservations of T3).
 
 ```mermaid
 flowchart LR
@@ -42,119 +41,69 @@ One stream per aircraft, keyed by its registration (`CS-TKA`), numbered 1, 2, 3 
 | `MaintenanceWindowSet` | a maintenance record planned or in progress | record id, start, end |
 | `MaintenanceWindowCleared` | a maintenance record completed, canceled or deleted | record id |
 
-The brief's examples map to these: `ReservationReleased` is `AircraftReleased`, and
-`MaintenanceRecorded` is `MaintenanceWindowSet`. `AircraftGrounded` and `AircraftReturnedToService`
-belong to the GAUM Saga, which is designed but not implemented (section 3 of
-[saga-and-observability.md](saga-and-observability.md)); today a status change is
-`AircraftStatusChanged`.
+The brief's `ReservationReleased` is `AircraftReleased` and `MaintenanceRecorded` is
+`MaintenanceWindowSet`; `AircraftGrounded` and `AircraftReturnedToService` belong to the GAUM design
+(section 3).
 
 ## Requirements of WP1 c
 
-**A store owned by the service and shared by its replicas.** The events are in one PostgreSQL
-(`postgres-aircraft-maintenance`), which only `aircraft-maintenance` reaches. The three replicas append
-to it, so the expected version is checked in one place. In Assignment 2 each replica had its own
-database; [ADR 0007](../adr/0007-shared-stores.md) justifies the change for this store and for the
-Saga store of `flight-ops`.
+- **A store owned by the service and shared by its replicas.** One PostgreSQL that only
+  `aircraft-maintenance` reaches; the three replicas append to it, so the expected version is checked in
+  one place ([ADR 0007](../adr/0007-shared-stores.md)).
+- **Optimistic concurrency.** A use case loads the stream, decides and appends with the version it read;
+  `unique (stream_id, version)` lets only one of two writers that read version 7 append version 8. For a
+  user the version is the ETag (`If-Match`, 412 when stale); a T3 command is decided again on the new
+  version, up to 10 times. A row lock on appends (`aircraft_event_lock`) commits `global_position` in
+  order, so a projection reading "after position p" never misses an event.
+- **Who caused each event.** Each row keeps the JWT's `principal`, the service it came through (`via`)
+  and the correlation id. T3 events record `service:flight-ops`; the correlation id leads to the Saga,
+  which knows the planner. `GET /api/v3/aircraft/{id}/events` returns this audit trail to `ADMIN` and
+  `AUDITOR` only.
+- **A snapshot every 5 events** (`N = 5 + (7 mod 7)`), stored when an append reaches a multiple of 5.
+  Loading starts from the latest snapshot; one of another state schema is ignored and the events replayed.
+- **A temporal query.** `GET /api/v3/aircraft/{id}/state?at=<instant>` replays the stream up to the last
+  event at or before the instant (from a snapshot) and names that version; 404 if the aircraft did not
+  exist then.
+- **Projections, rebuilt from scratch.** The aircraft table of every replica, and with it the A2 read
+  model, is a projection of the whole store (the appending replica applies its event at once, the others
+  read the store every 500 ms). The `aircraft.*` messages of A2 are a second projection, published by the
+  replica that locks a shared checkpoint. `POST /api/v3/aircraft/projections/rebuild` replays every
+  event from position 0.
+- **Schema evolution.** Each event keeps its schema version (all 1 today). A change of fields raises it
+  and adds an upcaster to `AircraftEventCodec`; stored events are never rewritten but converted when
+  read. If `AircraftReserved` gained a `route`, version 2 would be written and an upcaster would add
+  `"route": null` to version 1 events. An unknown type or a newer version is refused, not guessed.
 
-**Optimistic concurrency.** A use case loads the stream, decides, and appends with the version it read.
-The table has `unique (stream_id, version)`, so of two writers that read version 7, only one can append
-version 8; the other gets `ConcurrencyException`. For a user this is the ETag: `If-Match` carries the
-stream's version, and a stale one gets 412. A T3 command is decided again on the new version, up to 10
-times, so two Sagas asking for the same aircraft at once are both decided, one after the other.
-Appends also take one row lock (`aircraft_event_lock`), so that `global_position` is committed in
-order and a projection reading "after position p" never misses an event.
+## Step T3 on the aircraft's stream (WP1 a, d)
 
-**Who caused each event.** Every row records the `principal` of the JWT (for example `operator`), the
-service it came through when another service sent it (`via`), and the correlation id. A T3 command is
-sent with the service token of `flight-ops` (section "User token or service token" of
-[security-and-deployment.md](security-and-deployment.md)), so its events record `service:flight-ops`
-with `via` `flight-ops`; the correlation id leads to the Saga in `flight-ops`, which knows the user who
-scheduled the flight. The sample data is recorded as `system`. The store is the audit trail: `GET /api/v3/aircraft/{id}/events` returns the
-whole history with these fields, to `ADMIN` and `AUDITOR` only.
+T3 appends the reservation to the aircraft's stream, so its rules (`AircraftSchedule`) see every
+reservation whichever replica decides: a **turnaround of 37 min** (`30 + G`) around every other flight,
+**R1** (at most **4 flights per aircraft on one UTC day**, by departure), **no maintenance** planned or in
+progress in the window (ADR 0010), and the aircraft neither inactive nor under maintenance. A refusal
+appends `AircraftReservationRefused` with its reason, and the orchestrator compensates T2 and T1; the
+compensation of T3 appends `AircraftReleased`.
 
-**A snapshot every 5 events** (`N = 5 + (7 mod 7)`). When an append reaches a version that is a
-multiple of 5, the state after it is stored in `aircraft_snapshot`. Loading a stream starts from the
-latest snapshot and replays only the events after it. A snapshot written with another state schema is
-ignored and the state replayed from the events: this happened when T3 added the aircraft's schedule to
-the state (state schema 2).
-
-**A temporal query.** `GET /api/v3/aircraft/{id}/state?at=2026-12-23T16:00:00Z` finds the last event
-of the stream at or before that instant, loads the latest snapshot up to it and replays the rest. Its
-answer names the version and the instant. An aircraft that did not exist yet, or had been removed,
-answers 404.
-
-**Read models fed by projections, and rebuilt from scratch.**
-
-- **The aircraft table of every replica** is a projection of the whole store. The replica that appends
-  applies its event at once; the others read the store every 500 ms after the last position they
-  applied. The same projection writes the replica's read model of aircraft from Assignment 2. The rest
-  of the service (maintenance, listings, reports) reads this table as before.
-- **The `aircraft.*` messages of Assignment 2**, which feed the read models of the other services, are
-  a second projection. Whichever replica locks the shared checkpoint publishes the next batch, so one
-  event gives one message.
-- **Rebuilding.** `POST /api/v3/aircraft/projections/rebuild` (`ADMIN`) empties the replica's table and
-  replays every event from position 0.
-
-**Versioned events and a future change of their schema.** Each event is stored with its schema version
-(all are version 1 today). When the fields of an event change, its version goes up and an upcaster
-from the previous version is added to `AircraftEventCodec`. Events already stored are never rewritten:
-when read, they go through the upcasters one version at a time, so the rest of the code knows only the
-newest shape. For example, if `AircraftReserved` gained a `route` field, version 2 would be written
-from then on, and an upcaster would add `"route": null` to the version 1 events as they are read. An
-event of an unknown type, or of a version newer than the code knows, is refused instead of being
-guessed (a replica of an older release reading the store).
-
-## Step T3 on the aircraft's stream (WP1 a)
-
-T3 reserves the aircraft for the flight's window by appending to the aircraft's stream, so the rules
-are checked against every reservation, whichever replica decides. The rules, in `AircraftSchedule`:
-
-- a **turnaround of 37 minutes** (`30 + G`) before and after every other reserved flight of the
-  aircraft;
-- variant **R1**: at most **4 flights per aircraft on one UTC day**, counted by the departure day;
-- **no maintenance in the window**: the window must not overlap a maintenance record that is planned or
-  in progress, from its start for its expected duration (ADR 0010 explains this reading);
-- the aircraft must not be inactive or under maintenance.
-
-A refused flight appends `AircraftReservationRefused` with the reason, and the orchestrator compensates
-T2 and T1. The compensation of T3 is a `CANCELED` copy of the flight, which appends `AircraftReleased`.
-
-**Idempotency (WP1 d).** RabbitMQ may deliver a command twice. T3 keeps its decision per flight in the
-stream: a repeated reservation, refusal or release finds its decision already there, answers the same,
-and appends nothing. A release that arrives before its reservation (the command was late) is recorded,
-and the reservation that comes after it is refused, so a flight that was compensated never holds the
-aircraft. In the first failure experiment (section 5.2 of
-[saga-and-observability.md](saga-and-observability.md)), a T3 command was decided a second time when
-the stopped replica came back, and no event was appended.
+**Idempotency.** The decision is kept per flight in the stream: a repeated reservation, refusal or
+release finds it, answers the same and appends nothing. A release that arrives before its reservation is
+recorded, and the late reservation is refused. In experiment 1 (section 5.2) a T3 decided a second time
+appended nothing.
 
 ## Evidence
 
-**Tests.** They run on H2 in PostgreSQL mode, and the store's contract also runs on a real
-PostgreSQL 18 with Testcontainers.
+The tests run on H2 in PostgreSQL mode, and the store's contract also on PostgreSQL 18 (Testcontainers).
 
 | Requirement | Test |
 |---|---|
-| expected version | `JdbcAircraftEventStoreContract.ensureAnAppendExpectingAnOldVersionIsRefused`, `ensureOnlyOneOfTwoConcurrentAppendsWins` |
-| snapshot every 5 events | `ensureASnapshotIsStoredEveryFiveEventsAndLoadingStartsFromIt`, `ensureTheSnapshotHoldsTheSameStateAsTheReplay` |
-| temporal query | `ensureThePastStateIsTheOneAtThatInstant`, `AircraftEventSourcingIntegrationTest.ensureThePastStateAndTheHistoryAreAnswered` |
-| principal of each event | `ensureEachEventRecordsWhoCausedIt` |
-| projections and their rebuild | `ensureTheTableIsAProjectionWithTheStreamVersion`, `ensureEventsOfAnotherReplicaAreProjected`, `ensureTheProjectionCanBeRebuiltFromScratch` |
-| upcasting | `AircraftEventCodecTest.ensureAnOlderSchemaIsUpcastWhenRead`, `ensureAnUnknownTypeOrNewerSchemaIsRefused` |
-| T3 rules | `RecordFlightCopyUseCaseTest.ensureTheTurnaroundOf37MinutesIsKept`, `ensureAFifthFlightOnTheSameUtcDayIsRefused`, `ensureAFlightDuringPlannedMaintenanceIsRefused` |
-| overlapping Sagas never both reserved | `AircraftEventSourcingIntegrationTest.ensureOverlappingFlightsAskingAtOnceAreNeverBothReserved` (6 at once on the shared store: 1 reserved, 5 refused) |
-| repeated T3 changes nothing | `ensureARepeatedReservationChangesNothing`, `ensureARepeatedRefusalGetsTheSameAnswerAndChangesNothing`, `ensureARepeatedReleaseChangesNothing` |
+| expected version | `JdbcAircraftEventStoreContract.ensureOnlyOneOfTwoConcurrentAppendsWins` |
+| snapshots | `ensureASnapshotIsStoredEveryFiveEventsAndLoadingStartsFromIt` |
+| temporal query, history | `AircraftEventSourcingIntegrationTest.ensureThePastStateAndTheHistoryAreAnswered` |
+| principal | `ensureEachEventRecordsWhoCausedIt` |
+| projections, rebuild | `ensureEventsOfAnotherReplicaAreProjected`, `ensureTheProjectionCanBeRebuiltFromScratch` |
+| upcasting | `AircraftEventCodecTest.ensureAnOlderSchemaIsUpcastWhenRead` |
+| T3 rules | `RecordFlightCopyUseCaseTest` (turnaround, fifth flight of a day, maintenance) |
+| overlapping Sagas | `ensureOverlappingFlightsAskingAtOnceAreNeverBothReserved` (6 at once: 1 reserved) |
+| repeated T3 | `ensureARepeatedReservationChangesNothing`, `...RefusalGets...`, `...ReleaseChangesNothing` |
 
-**Postman**, run by `deploy/compose/test.sh`: the `aisafe-a3-saga` collection books five flights of one
-aircraft on one day and checks that the fifth is refused with its reason kept in the stream, and
-compensated (R1). The `aisafe-a3-security` collection checks that `AUDITOR` reads the event history
-and `FLIGHT_PLANNER` does not.
-
-## Limits
-
-- With the event store down, an aircraft cannot change and T3 refuses every flight. Reads are answered
-  from the replica's projection in compose; in k3s the readiness of the replicas follows the store, so
-  the entry refuses them with 503 (experiment F2, ADR 0009).
-- A replica's listings show a change made on another replica up to half a second later. Reading the
-  aircraft itself always comes from its stream.
-- The events of T3 name the service, not the planner: finding who scheduled a flight takes the
-  correlation id to `flight-ops`.
+The Postman collection `aisafe-a3-saga` checks R1 end to end (the fifth flight of a day refused and
+compensated), and `aisafe-a3-security` that `AUDITOR` reads the history and `FLIGHT_PLANNER` does not.
+The limits are in [known-limitations.md](known-limitations.md).
