@@ -9,7 +9,8 @@ that shows it is named in brackets.
 - **T1 looks for an overlap in every flight of every replica.** `ScheduleFlightUseCase` reads
   `flightsAcrossReplicas.findAll()` and filters it in memory, inside a lock per aircraft, so the time of
   T1 grows with the number of flights of the whole system: on a cluster kept across runs, with about
-  3700 flights, the steady-state p50 of a Saga went from 0.14 s to 1.1 s (5.2). *Improvement:* ask only
+  3700 flights, the steady-state p50 of a Saga went from 0.14 s to 1.1 s, almost all of it in T1
+  before the first command (measured in the k3s cluster on 24 December). *Improvement:* ask only
   for the flights of the aircraft around the requested window, or leave the overlap rule to T3, which is
   already the authoritative check across replicas (2.3, ADR 0010).
 - **The lock of T1 is per JVM.** Two overlapping Sagas sent to different flight-ops replicas can both pass
@@ -41,7 +42,7 @@ that shows it is named in brackets.
 
 - **An aircraft's snapshot holds every reservation it ever had.** After about 1800 reservations the
   snapshot of CS-TKA was 207 KB, written every 5 events and read by every T3 (measured in the event store
-  of the k3s cluster, 5.2). *Improvement:* keep in the state only the reservations that can still
+  of the k3s cluster). *Improvement:* keep in the state only the reservations that can still
   conflict with a new flight (those not yet ended), and the rest in the events only.
 - **A replica's listings are up to half a second behind** a change made on another replica; reading
   the aircraft itself is always from its stream ([event-sourcing.md](event-sourcing.md)).
@@ -50,7 +51,8 @@ that shows it is named in brackets.
 
 - **Jaeger keeps its traces in memory, and only the last 5 minutes or so.** The idle services send about
   65 traces a second (the scheduled tasks of the outbox, the event relay and the mirror sync, and the
-  `/readyz` probes), so 20000 traces cover little more than one experiment (5.2). *Improvement:* leave
+  `/readyz` probes; measured in Jaeger: 20 from flight-ops, 29 from aircraft-maintenance, 19 from
+  airports-routes), so 20000 traces cover little more than one experiment. *Improvement:* leave
   the scheduled tasks and the probes out of the traces, and keep the traces in a store on disk.
 
 ## Security and deployment

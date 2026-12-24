@@ -405,128 +405,77 @@ replica, where it failed again and returned marked as reprocessed. A valid event
 
 **Author:** Diogo Nogueira.
 
-Both were run with `deploy/compose/experiment.py`, in the compose environment of `deploy/compose/up.sh`
-(three replicas of each service, the three PostgreSQL stores, RabbitMQ, Keycloak), on 23 December 2026.
-Each run sends SFO Sagas without pause from 4 clients for 90 s, each Saga for its own aircraft (CS-TKA or
-CS-TKC) and day, so that no rule of T2 or T3 refuses it in the steady state, and reads CS-TKA once a
-second. The fault starts at 20 s and ends at 50 s. Afterwards the runner waits for no Saga to be left
-halfway and compares, for every flight of the run, the v3 status in flight-ops with the last decision in
-the aircraft's event stream (`GET /api/v3/aircraft/{id}/events`). The summaries, with every request and
-read, are in `docs/report/experiments/`; the correlation ids lead to the traces (trace id from the logs).
+**Method.** `deploy/compose/experiment.py` sends SFO Sagas without pause from 4 clients for 90 s, each
+for its own aircraft (CS-TKA or CS-TKC) and day, so that no rule of T2 or T3 refuses one in the steady
+state, and reads CS-TKA once a second. The fault starts at 20 s and ends at 50 s. Afterwards the runner
+waits for no Saga to be left halfway and compares, for every flight of the run, the v3 status in
+flight-ops with the last decision in the aircraft's stream (`GET /api/v3/aircraft/{id}/events`). Each
+experiment was run in compose (23 December) and again in a k3s cluster built from scratch with
+observability (24 December). The summaries, with every request, read, correlation id and trace id, are
+in `docs/report/experiments/`, with the dashboard captures of the k3s runs.
 
-**Steady state**, the same for both: every Saga answered 201 and `CONFIRMED`, p95 between 0.2 and 0.3 s;
-every read 200; afterwards every `CONFIRMED` flight has its aircraft reserved, and no reservation is left
-without a `CONFIRMED` flight.
+**Steady state**, the same everywhere: every Saga 201 and `CONFIRMED`, p95 between 0.2 and 0.5 s; every
+read 200; afterwards every `CONFIRMED` flight has its aircraft reserved, and no reservation is left without
+a `CONFIRMED` flight. These invariants held after all four runs.
 
 #### Experiment 1: a participant instance stopped in the middle of SFO Sagas
 
-- **Hypothesis.** The orchestrator gets no answer to a T3 held by the stopped replica, sends it once more
-  after 5 s, and another replica decides it on the aircraft's stream, so the Saga goes on about 5 s late.
-  When the stopped replica comes back, the first copy of the command is decided again and changes nothing
-  (idempotent T3, ADR 0010). No Saga is left halfway, and nothing needs to be done to recover.
-- **Fault.** `docker pause` of `aircraft-maintenance-1`, one of the three replicas that take the T3
-  commands: every process of it is stopped (SIGSTOP) with the command it has taken, unanswered, which a
-  kill would not guarantee (a T3 takes a few milliseconds). `docker unpause` 30 s later.
-- **Observed** (run `participant-20261223T163913`). 2420 Sagas, all 201 and `CONFIRMED`; p95 0.14 s
-  during the fault. The Saga of flight 1901, sent at 16:39:33.291Z, just as the replica stopped, waited
-  5.1 s: its T3 was decided by `aircraft-maintenance-0` at 16:39:38.348Z, after the orchestrator sent it
-  once more, and decided again by `aircraft-maintenance-1` at 16:40:03.311Z, when it came back, without
-  any new event (the only T3 of the run decided twice). Correlation id
-  `65ef8f9e-aabf-468f-b4aa-22dee299bade`, trace `1773c93ecf303a8c0448241ad50c2cd0`. After the run,
-  2420 flights `CONFIRMED` and 2420 `AircraftReserved`: the invariants hold.
-- **Other observations.** The reads of CS-TKA through the compose entry took up to 27 s during the pause:
-  nginx sends a request to the stopped replica and waits for it up to its default read timeout of 60 s
-  (they ended when the replica came back). The k3s entry (Envoy) gives up
-  after 5 s and tries another replica (`per_try_timeout`). Two Sagas sent at 16:40:28.95Z, 25 s after
-  the replica came back, took 4.4 and 5.3 s; their T3 was decided at once on the two other replicas, and
-  the time was spent before it, while the flight's events also reached the other replicas 1 to 2 s late,
-  which points to the broker. The cause was not established.
+- **Hypothesis.** A T3 command held by the stopped replica is decided by another one, after the
+  orchestrator sends it again (5 s) or after the broker gives it back; the Saga goes on, a few seconds
+  late. A command decided twice changes nothing (ADR 0010), no Saga is left halfway, and nothing needs to
+  be done to recover.
+- **Fault.** Compose: `docker pause` of `aircraft-maintenance-1`, one of the three replicas that take the
+  T3 commands (SIGSTOP, with the command it holds unanswered), `docker unpause` 30 s later. k3s:
+  `kubectl delete pod aircraft-maintenance-1 --grace-period=0 --force`, and its StatefulSet starts it again.
+
+| Run | Sagas | Answers during the fault | p95 during the fault | Twice decided | After the run |
+|---|---|---|---|---|---|
+| compose `participant-20261223T163913` | 2420 | all 201 | 0.14 s | 1 | 2420 `CONFIRMED`, 2420 reserved |
+| k3s `participant-k3s-20261224T125858` | 1934 | all 201 | 0.28 s | 0 | 1934 `CONFIRMED`, 1934 reserved |
+
+- **Observed.** The hypothesis holds. In compose, the Saga of flight 1901 (correlation id
+  `65ef8f9e-aabf-468f-b4aa-22dee299bade`) was sent as the replica stopped and waited 5.1 s: its T3 was
+  decided by `aircraft-maintenance-0` after the resend, and decided again without any new event by
+  `aircraft-maintenance-1` when it came back. In k3s no Saga waited: the killed replica's connection
+  closed, so the broker gave its command to the other replicas at once. The dashboard shows the ready
+  replicas of aircraft-maintenance going from 3 to 2 for about 25 s, and the queue of the stopped
+  replica's read model filling to about 300 events and emptying when it was back.
+- **Conclusion.** The idempotent T3 makes the resend safe, and recovery needs no action. In compose the
+  reads of CS-TKA waited up to 27 s, because nginx keeps sending requests to the paused replica; the k3s
+  entry (Envoy) checks `/readyz` every second and gives up a try after 5 s, and every read answered.
 
 #### Experiment 2 (F2): the database of Aircraft & Maintenance unavailable during SFO Sagas
 
-- **Hypothesis.** Without its database, aircraft-maintenance cannot decide T3 and answers it with an
-  error; the orchestrator compensates T2 and T1, and the client gets 503 within the 5 s the orchestrator
-  waits for T3, with no flight left halfway. The release of T3 that cannot be stored either is kept by
-  flight-ops and sent again until it is. Reading an aircraft still answers, from the replica's projection
-  (ADR 0009). When the database is back, Sagas are confirmed again without any action, and no reservation
-  is left without its `CONFIRMED` flight.
-- **Fault.** `docker stop` of `postgres-aircraft-maintenance`, the event store shared by the three
-  replicas; `docker start` 30 s later.
-- **First run: hypothesis refuted.** Consistency held, but the refusals took 15 to 20 s, the reads 30 s,
-  and the Sagas almost stopped: with the database down, each request waited Hikari's default of 30 s for
-  a connection, holding a consumer of the T3 commands that long, and was answered after the orchestrator
-  had given up. The pool of the shared stores (`SharedDatabase`, also used by the slots of
-  airports-routes and the Sagas of flight-ops) now waits 1 s, well within the 5 s of a command.
-- **Observed after the change** (run `database-20261223T164044`). The 35 Sagas sent during the fault
-  were all refused with 503 ("aircraft-maintenance is not available, try again"), p50 4.0 s and
-  p95 5.5 s, so the hypothesis holds at p50 and is just missed at p95: a T3 and its resend wait 1 s each
-  for a connection, and the three replicas' consumers are shared by the 4 clients and by the releases
-  sent again. For example the Saga with correlation id `db1b942a-1e70-4d51-88db-4ed0ac2eebc2` (trace
-  `a76fa3f0f0ec7e78ebf1ee27df8e1dcc`), sent at 16:41:08.596Z, was refused in 4.0 s. Every read of
-  CS-TKA answered 200, in 1.0 s, from the projection ("Event store unavailable, aircraft CS-TKA read from
-  the projection" in the logs); the reads were fast again 5 s after the database was started, the time
-  PostgreSQL takes to start. 686 Sagas after the fault, 685 confirmed. After the run, 1135 flights
-  `CONFIRMED` with 1135 `AircraftReserved`, and 38 `ABORTED` with 38 `AircraftReleased` (the releases
-  stored once the database was back): the invariants hold.
+- **Hypothesis.** Without its event store, aircraft-maintenance answers T3 with an error; the
+  orchestrator compensates T2 and T1, and the client gets 503 within the 5 s it waits for T3, with no
+  flight left halfway. The release of T3 that cannot be stored either is kept by flight-ops and sent again.
+  When the database is back, Sagas are confirmed again without any action.
+- **Fault.** The PostgreSQL shared by the three replicas: `docker stop` and `docker start` 30 s later in
+  compose, `kubectl scale statefulset/postgres-aircraft-maintenance --replicas=0` and `--replicas=1` in k3s.
+- **First compose run: hypothesis refuted.** Consistency held, but the refusals took 15 to 20 s and the
+  Sagas almost stopped: each request waited Hikari's default of 30 s for a connection, holding a consumer
+  of the T3 commands that long. The pool of the shared stores (`SharedDatabase`) now waits 1 s.
 
-#### Both experiments repeated in the k3s cluster
+| Run | Sagas during the fault | Answers | p50 / p95 | Reads during the fault | After the run |
+|---|---|---|---|---|---|
+| compose `database-20261223T164044` | 35 | all 503 | 4.0 s / 5.5 s | all 200, from the projection | 1135 `CONFIRMED`, 38 `ABORTED` and released |
+| k3s `database-k3s-20261224T130116` | 35 | all 503 | 3.9 s / 4.9 s | 26 of 30 refused (503) by the entry | 593 `CONFIRMED`, 39 `ABORTED` and released |
 
-The same runs, with `experiment.py --k3s`, on 24 December 2026, in a cluster built from scratch with
-`CONFIG=deploy/config.laptop.sh deploy/setup.sh` (one k3s node, the same three replicas of each service,
-Envoy as the entry, Prometheus, Grafana, Loki and Jaeger) after `deploy/test.sh` had passed. In the cluster
-the faults are Kubernetes ones: `kubectl delete pod aircraft-maintenance-1 --grace-period=0 --force` (the
-replica is killed, and its StatefulSet starts it again), and `kubectl scale
-statefulset/postgres-aircraft-maintenance --replicas=0`, then `--replicas=1` 30 s later. The evidence is in
-`docs/report/experiments/participant-k3s-20261224T125858/` and `database-k3s-20261224T130116/`, with the
-dashboard captures beside the summaries.
+- **Observed.** After the change, the hypothesis holds at p50 everywhere and at p95 in k3s; in compose
+  the p95 is just above 5 s, because a T3 and its resend wait 1 s each for a connection. The trace of a
+  refused Saga (section 6) shows T2, the T3 command failing after 1 s ("Failed to obtain JDBC Connection")
+  on two replicas, and the compensation of T2. In k3s the readiness of the replicas follows the store
+  (section 6): the ready replicas of aircraft-maintenance went from 3 to 0 and back about 6 s after the
+  database started, so the entry refused the reads itself instead of letting the projection answer them
+  as in compose (ADR 0009 amendment). No pod was restarted. `LatencyP95High` and
+  `SagaCompensationRateHigh` fired.
+- **Conclusion.** A database that is down gives fast, explicit refusals and no inconsistency, and the
+  system recovers by itself; the releases kept by flight-ops were stored once the database was back.
 
-- **Experiment 1** (run `participant-k3s-20261224T125858`). 1934 Sagas, all 201 and `CONFIRMED`; p95
-  0.26 s before the fault, 0.28 s during it, 0.37 s after; every read of CS-TKA 200. No Saga waited for a
-  second sending of its T3: the command the killed replica held went back to the queue when its broker
-  connection closed, and the two other replicas took it at once. No T3 was decided twice. The dashboard
-  (`grafana-2.jpg`) shows the ready replicas of aircraft-maintenance seen by the entry going from 3 to 2
-  for about 25 s, and the queue of the stopped replica's read model filling up to about 300 events and
-  emptying when it was back, without any action. After the run, 1934 flights `CONFIRMED` and 1934
-  `AircraftReserved`: the invariants hold.
-- **Experiment 2, F2** (run `database-k3s-20261224T130116`). The 35 Sagas sent during the fault were all
-  refused with 503, p50 3.9 s and p95 4.9 s, within the 5 s of the hypothesis. Here the readiness of the
-  replicas follows the shared store (section 6), so the entry stopped sending them requests: the
-  dashboard (`grafana-2.jpg`) shows the ready replicas of aircraft-maintenance going from 3 to 0 a few
-  seconds after the database stopped, and back to 3 about 6 s after it was started. The reads of CS-TKA
-  were therefore refused by the entry (26 of 30 answered 503, the first 4 still from the projection)
-  instead of being answered from the projection as in compose. This is the price of a readiness that
-  reflects the database, as the brief asks: the refusal is immediate and explicit, and no pod was
-  restarted (liveness stayed up). The 5xx rate and the latency of aircraft-maintenance and flight-ops rose
-  for the 30 s of the fault and fell back after it (`grafana-1.jpg`). After the run, 593 flights
-  `CONFIRMED` with 593 `AircraftReserved`, and 39 `ABORTED` with 39 `AircraftReleased`: the invariants hold.
-- **Alerts.** `LatencyP95High` fired in both runs (the p95 of flight-ops above 500 ms), and
-  `SagaCompensationRateHigh` about 2.5 min after the F2 run, when the Sagas of the first run had left its
-  5 minute window and the 39 compensated Sagas were above 5% of those that ended (`grafana-1.jpg`).
-- **The trace of a refused Saga** (`jaeger-saga-refused.jpg`). Jaeger keeps the last minutes only (see
-  below), so one more Saga was sent with the event store stopped, at 13:07:36.861Z, and its trace opened
-  at once in Grafana: trace `16ee8065ebe60b9c73b7fe1ba10758b7`, correlation id
-  `e0bc92a4-799d-4171-878c-4b40839ba6a4`, 13 spans across the three services. It shows T2 on
-  airports-routes, the T3 command on `aircraft-maintenance-1` failing after 1.0 s ("Failed to obtain JDBC
-  Connection"), the same command again on `aircraft-maintenance-0` failing after 1.0 s, and the release of
-  the departure slot on airports-routes; the release of T3 was kept by flight-ops for later
-  ("Saved failed compensation ... for later retry"), and the client got 503 after 2.2 s.
-
-Running the experiments in the cluster showed three limits of the deployment, now corrected in its
-manifests. Keycloak was OOMKilled at start on a machine with 16 cores, because a heap of 60% of its limit
-left too little for the rest of the JVM; it now has the fixed heap of compose (`-Xmx384m`). Jaeger's
-memory store kept up to 100000 traces, and the first participant run filled its 384 MiB: the pod was
-OOMKilled and every trace was lost; it now keeps 20000 (`max_traces`), about 200 MB. Grafana was
-OOMKilled at 512 MiB while drawing the dashboard over a run, and now has 1 GiB. The runner also had to
-start its days after the last flight of the aircraft, because a cluster, unlike `up.sh`, keeps the
-flights of earlier runs.
-
-Two observations remain open. The services send about 65 traces a second while idle (measured in Jaeger: 20 from
-flight-ops, 29 from aircraft-maintenance, 19 from airports-routes; the scheduled tasks of the outbox, the
-event relay and the mirror sync, and the `/readyz` probes), so even 20000 traces cover only the last
-5 minutes or so; leaving them out of the traces would keep a run's Sagas much longer. And T1
-reads every flight of every replica (`flightsAcrossReplicas.findAll()`) to look for an overlap: on a
-cluster kept across runs, with about 3700 flights, the steady-state p50 of a Saga went from 0.14 s to
-1.1 s, almost all of it in T1 before the first command.
+Running in the cluster also showed three limits of the deployment, corrected in its manifests: Keycloak
+was OOMKilled at start with a heap of 60% of its limit (now a fixed `-Xmx384m`), Jaeger's memory store
+filled its 384 MiB (now at most 20000 traces), and Grafana was OOMKilled at 512 MiB drawing the dashboard
+(now 1 GiB). The limits still open are in [known-limitations.md](known-limitations.md).
 
 ## 6. Observability (WP2)
 
