@@ -34,3 +34,36 @@
   5. Initial report overstated single-replica lock protection as preventing all concurrent overlapping flights across replicas.
   6. Earlier turn moved all tables to PostgreSQL before being corrected back to ADR 0007 (`SharedDatabase` only).
 - **Verification rule followed:** every code change was validated with Maven unit tests and inspected directly; unexecuted live tests (k6, Grafana/Jaeger captures, R1 in Diogo's T3) are explicitly marked `[TO DO]` rather than fabricated.
+
+---
+
+## Diogo Nogueira
+
+### Tool Used
+
+- **Claude Code (Claude Opus 5.5)**, a CLI agent working on the repository, with the Maven build, the
+  compose environment and the Postman collections run by it on the laptop.
+
+### Purpose and Affected Parts
+
+| Area | How AI was used | Files affected (examples) | Verification and corrections |
+|---|---|---|---|
+| Reading the brief | Separating the visible text from the hidden sentences, summarising the requirements, a plan by parts | group notes only | The hidden sentences were checked against the PDF's colours by hand; Table 1 recomputed for G = 7 |
+| Review of the security branch | Reading Miguel's branch and running every test and the CI end to end | no code; a list of problems for the group | 1303 tests and the CI green; each problem checked in the code and the brief |
+| Event store on PostgreSQL | A PostgreSQL shared by the aircraft-maintenance replicas, in compose and k3s | `EventStoreDatabase`, `db/event-store`, `compose.yaml`, `up.sh`, `deploy/manifests`, `setup.sh` | Migration tested on H2 and on a real PostgreSQL 18 (Testcontainers); manifests validated with kubeconform; the k3s cluster not run |
+| Event Sourcing of the aircraft (WP1 c) | Events with the expected version, schema version and principal, snapshots every 5 events, projections and their rebuild, the temporal query and the history | aircraft domain and use cases, `aircrafts/infrastructure/eventstore`, `EventPublisher` and `Replicator` (common), ADR 0009, tests | The tests caught three errors (a `LIMIT` cut by a text block, two events of one request at the same instant, reads outside a transaction); the compose runs two more (an aircraft read from a late projection, an empty read model at start-up). All corrected |
+| Roles and OpenAPI of aircraft-maintenance (WP4) | `FLIGHT_PLANNER`, `MAINTENANCE_ENGINEER`, `AUDITOR`, the access matrix, the OpenAPI document | `SecurityConfig`, `OpenApiConfig`, `docs/security.md`, `docs/openapi/aircraft-maintenance.json` | A rules test for the three roles; the matrix generated from the rules and compared with the old one |
+| Step T3 and its idempotency (WP1 a, d) | Reservations on the aircraft's stream: 37 min turnaround, R1, maintenance window; a repeated command changes nothing; the T3 command accepted only from flight-ops | `RecordFlightCopyUseCase`, `AircraftSchedule`, `MaintenanceWindowRecorder`, `CommandDispatcher` (common), ADR 0010, `aisafe-a3-saga` collection | A test with 6 Sagas at once on the real store caught too few retries (3, now 10); the R1 compensation check was wrong (the flight is kept as `ABORTED`) and was corrected |
+| Dead letters (WP3) | The inspect and reprocess procedure; listener retries before the dead-letter queue, which were missing | `deploy/dead-letters.py`, `application.properties`, `deploy/README.md`, report 5.1 | Run in compose with a poison event in 9 queues; two errors caught and corrected (queue counts up to 5 s late, a command put back without its origin) |
+| Failure experiments (WP3) | The runner, both experiments in compose, the report section | `deploy/compose/experiment.py`, `SharedDatabase`, `up.sh`, report 5.2, `docs/report/experiments/` | The first F2 run refuted the hypothesis (30 s connection wait), corrected. The runner had two errors caught by its own numbers (only 1 of 4 clients ran; decisions merged across aircraft), and compose reused flight ids against an old event store; all corrected |
+| Report | Event Sourcing section, GAUM design (completing Vasco's draft), resilience table | `docs/report/event-sourcing.md`, sections 3 and 5 of `saga-and-observability.md` | Every claim checked against the code, the tests and the measured runs; the diagrams rendered with mermaid-cli |
+
+### Critical Assessment
+
+- **Helpful:** reading a large codebase quickly, writing tests for races and repetitions, running the
+  whole environment many times, and turning measurements into the report.
+- **What had to be corrected:** the errors listed above were all first written by the AI and caught by
+  tests, compose runs or the measured numbers, never by assuming. None of the hidden sentences of the
+  brief was implemented.
+- **Rule followed:** nothing is reported as done without a run that shows it; what was not run (the k3s
+  cluster, the dashboard captures) is stated as such.
