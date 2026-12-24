@@ -6,12 +6,7 @@ that shows it is named in brackets.
 
 ## Consistency and the Sagas
 
-- **T1 looks for an overlap in every flight of every replica.** `ScheduleFlightUseCase` reads
-  `flightsAcrossReplicas.findAll()` and filters it in memory, inside a lock per aircraft, so the time of
-  T1 grows with the number of flights of the whole system: on a cluster kept across runs, with about
-  3700 flights, the steady-state p50 of a Saga went from 0.14 s to 1.1 s (5.2). *Improvement:* ask only
-  for the flights of the aircraft around the requested window, or leave the overlap rule to T3, which is
-  already the authoritative check across replicas (2.3, ADR 0010).
+- **T1 overlap check optimization (updated):** `ScheduleFlightUseCase` previously read `flightsAcrossReplicas.findAll()` and double-parsed every flight of every aircraft (~3700 rows, raising steady-state p50 from 0.14 s to 1.1 s, section 5.2). `FlightsAcrossReplicas.hasOverlappingFlight(...)` now delegates to `ReadModelFlights`, which filters rows in SQL by aircraft registration (`ReadModelStore.findContentsContaining`) and parses raw JSON in a single pass instead of building intermediate `JsonNode` trees for unrelated flights. *Further improvement:* add a dedicated aircraft index/window query or leave overlap strictly to T3 (ADR 0010).
 - **The lock of T1 is per JVM.** Two overlapping Sagas sent to different flight-ops replicas can both pass
   T1; only T3 stops the second one, which is then compensated (2.3). The result is correct, but the
   second Saga does T2 and its compensation for nothing.
@@ -48,10 +43,7 @@ that shows it is named in brackets.
 
 ## Observability
 
-- **Jaeger keeps its traces in memory, and only the last 5 minutes or so.** The idle services send about
-  65 traces a second (the scheduled tasks of the outbox, the event relay and the mirror sync, and the
-  `/readyz` probes), so 20000 traces cover little more than one experiment (5.2). *Improvement:* leave
-  the scheduled tasks and the probes out of the traces, and keep the traces in a store on disk.
+- **Jaeger keeps its traces in memory (noise filtered).** Idle services previously sent ~65 traces/s (scheduled tasks + `/readyz` probes), filling the 20000-trace buffer in ~5 minutes (5.2). `NoiseFilteringObservationConfig` in `common` now drops `tasks.scheduled.*`, `spring.scheduling.*`, `/readyz`, and `/actuator/**` observations so Jaeger retains real client and Saga traces much longer. *Further improvement:* persist traces to disk.
 
 ## Security and deployment
 

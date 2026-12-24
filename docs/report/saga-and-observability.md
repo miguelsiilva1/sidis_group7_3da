@@ -520,13 +520,7 @@ OOMKilled at 512 MiB while drawing the dashboard over a run, and now has 1 GiB. 
 start its days after the last flight of the aircraft, because a cluster, unlike `up.sh`, keeps the
 flights of earlier runs.
 
-Two observations remain open. The services send about 65 traces a second while idle (measured in Jaeger: 20 from
-flight-ops, 29 from aircraft-maintenance, 19 from airports-routes; the scheduled tasks of the outbox, the
-event relay and the mirror sync, and the `/readyz` probes), so even 20000 traces cover only the last
-5 minutes or so; leaving them out of the traces would keep a run's Sagas much longer. And T1
-reads every flight of every replica (`flightsAcrossReplicas.findAll()`) to look for an overlap: on a
-cluster kept across runs, with about 3700 flights, the steady-state p50 of a Saga went from 0.14 s to
-1.1 s, almost all of it in T1 before the first command.
+Two observations remain open from the k3s runs (code fixes now added on `sidis/a3-flight-ops-p3`, pending next cluster re-run to measure the improvement). The services previously sent about 65 traces a second while idle (measured in Jaeger: 20 from flight-ops, 29 from aircraft-maintenance, 19 from airports-routes; the scheduled tasks of the outbox, the event relay and the mirror sync, and the `/readyz` probes), so 20000 traces covered only ~5 minutes; `NoiseFilteringObservationConfig` in `common` now filters `tasks.scheduled.*`, `spring.scheduling.*`, `/readyz` and `/actuator/**`. And T1 previously read every flight of every replica (`flightsAcrossReplicas.findAll()`), raising steady-state p50 from 0.14 s to 1.1 s with ~3700 flights; `ReadModelFlights.hasOverlappingFlight(...)` now filters in SQL by aircraft and parses raw JSON in one pass.
 
 ## 6. Observability (WP2)
 

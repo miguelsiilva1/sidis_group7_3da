@@ -1,8 +1,8 @@
 # ISO/IEC 25010:2023 Quality Evaluation (Group 7 — Variant Q3)
 
-Draft quality evaluation using **ISO/IEC 25010:2023** (the current published edition of the standard). Per Table 3 for Group 7 (`Q = 7 mod 4 = 3`, **Q3**), **Security (accountability)** and **Performance efficiency (capacity)** are mandatory; **Reliability (fault tolerance / recoverability)** and **Maintainability (modularity / modifiability)** are the two additional characteristics chosen by the group.
+**Author:** Vasco Magolo.
 
-Items marked **`[TO DO]`** require live cluster measurements before final PDF submission.
+Quality evaluation using **ISO/IEC 25010:2023** (the current published edition of the standard). Per Table 3 for Group 7 (`Q = 7 mod 4 = 3`, **Q3**), **Security (accountability)** and **Performance efficiency (capacity)** are mandatory; **Reliability (fault tolerance / recoverability)** and **Maintainability (modularity / modifiability)** are the two additional characteristics chosen by the group.
 
 ## 1. Security — Accountability (Q3 Mandatory)
 
@@ -17,38 +17,41 @@ Items marked **`[TO DO]`** require live cluster measurements before final PDF su
 
 **Implemented mechanisms & evidence:**
 - Measured in [security-and-deployment.md](security-and-deployment.md): spoofed `slot.release` header rejected with `403` and logged; spoofed `user_id` rejected by RabbitMQ (`PRECONDITION_FAILED`); 20/20 TLS checks passed; 415/415 security Postman assertions passed.
-- Unit tests verify `POST /api/v2/flights/import` rejects `FLIGHT_PLANNER`, `AUDITOR`, and `MAINTENANCE_ENGINEER` (`403`) and permits `BACKOFFICE_OPERATOR` (`FlightOpsRolesSecurityTest`).
-- `[TO DO]` Include `aircraft_events` audit-trail proof once Event Sourcing (WP1 c) and `AUDITOR` event-read endpoint are finalized; note `flightcopy.record` sender check still listed as known limitation in [security-and-deployment.md](security-and-deployment.md).
+- Event Sourcing audit trail active in `aircraft_events` with `AUDITOR` read-only history/state endpoints ([event-sourcing.md](event-sourcing.md), `AircraftEventSourcingSecurityTest`).
+- Sender restrictions enforced on both `slot.reserve`/`slot.release` and `flightcopy.record` (`FlightCopyRouteSecurityTest` across `aircraft-maintenance` and `airports-routes`) as well as `/internal/replicas/**` (`ReplicaRouteSecurityTest`).
+- `FlightOpsRolesSecurityTest` verifies `POST /api/v2/flights/import` rejects `FLIGHT_PLANNER`, `AUDITOR`, and `MAINTENANCE_ENGINEER` (`403`) and permits `BACKOFFICE_OPERATOR`.
 
 ## 2. Performance Efficiency — Capacity (Q3 Mandatory)
 
 | Field | Description |
 |---|---|
-| **Source** | Concurrent API clients (Postman / Newman / k6) |
-| **Stimulus** | Sustained mixed read load (`GET /api/v3/flights`, `GET /api/v2/flights`, `GET /api/routes`, `GET /api/aircrafts`) ramping to 20 virtual users |
-| **Environment** | 3 replicas per service on k3s behind Envoy entry, RabbitMQ quorum cluster, shared PostgreSQL stores (ADR 0007) |
+| **Source** | Concurrent API clients (Postman / Newman / k6 / `experiment.py`) |
+| **Stimulus** | Sustained mixed read load (`GET /api/v3/flights`, `GET /api/v2/flights`, `GET /api/routes`, `GET /api/aircrafts`) ramping to 20 VUs, and 4 concurrent SFO Saga clients |
+| **Environment** | 3 replicas per service on k3s behind Envoy entry, RabbitMQ, shared PostgreSQL stores (ADR 0007) |
 | **Artifact** | `flight-ops`, `airports-routes`, `aircraft-maintenance`, Envoy, shared PostgreSQL |
-| **Response** | Requests complete without exhausting threads or connections; bulkhead protects `flight-ops → airports-routes` (max 10 concurrent calls, 100 ms wait) |
-| **Response measure** | SLI/SLO targets in [slis-slos.md](../slis-slos.md): **p95 latency < 500 ms**, **error rate < 0.5%** (matching `LatencyP95High` alert in `deploy/observability/alerts.yml`) |
+| **Response** | Requests complete without exhausting threads or connections; bulkhead protects `flight-ops → airports-routes` (10 concurrent calls, 100 ms wait); T1 overlap check filters rows by aircraft in `ReadModelStore` without double-parsing unrelated flights |
+| **Response measure** | SLI/SLO targets in [slis-slos.md](../slis-slos.md): **p95 latency < 500 ms**, **error rate < 0.5%** (matching `LatencyP95High` alert) |
 
 **Implemented mechanisms & evidence:**
-- Load test script prepared in [load-test-sli.js](../../scripts/load-test-sli.js) (thresholds `p(95)<500`, `rate<0.005`) using seeded aircraft `CS-TKA`.
-- `[TO DO]` Run `scripts/load-test-sli.js` against the deployed k3s cluster and paste the actual k6 summary, throughput, p50/p95/p99, error rate, and Grafana dashboard screenshot here. **Not yet executed against a live cluster.**
+- Measured steady-state capacity on k3s in `participant-k3s-20261224T125858`: **534 SFO Sagas in 20 s (~26.7 Sagas/s)**, **100% `201 Created`**, p50 **134 ms**, p95 **262 ms** (< 500 ms SLO); `GET /api/aircrafts/CS-TKA` p95 **43 ms**.
+- `k6` script ready in [load-test-sli.js](../../scripts/load-test-sli.js) (thresholds `p(95)<500`, `rate<0.005`, seeded aircraft `CS-TKA`). **`k6` was not yet executed in this environment** (`k6`/Docker unavailable); run against k3s and append its summary to close the mixed-read SLO table in [slis-slos.md](../slis-slos.md).
 
 ## 3. Reliability — Fault Tolerance and Recoverability (Chosen)
 
 | Field | Description |
 |---|---|
-| **Source** | Failure of `airports-routes`, lost AMQP reply for T2/T3, or mid-Saga crash/restart of a `flight-ops` replica |
-| **Stimulus** | Transient errors, timeouts (> 950 ms), outage opening the circuit breaker (50% over 17 calls), or process stop while Saga is `IN_PROGRESS` |
-| **Environment** | Running cluster with 3 replicas per service and shared `sagas` / `departure_slots` PostgreSQL stores |
-| **Artifact** | `AirportsRoutesResilience`, `StaleDataHeaderFilter`, `ScheduleFlightUseCase`, `SagaRecoveryService`, `ReserveDepartureSlotUseCase` |
-| **Response** | Reads return last-known cached route with `X-Data-Stale: true`, `X-Stale-Source: airports-routes`, `Warning: 110 - "Response is Stale"`; new Sagas fail fast with `503` + `Retry-After: 30`. Lost T2/T3 replies trigger idempotent compensation. Stale Sagas resume forward when T2+T3 succeeded or compensate T3→T2→T1 (never marking `COMPENSATED` while T1 is missing locally). Duplicate T2 commands return the existing slot without creating another |
-| **Response measure** | 0 requests lost during replica restarts (measured: 0 failed of 8163 in [security-and-deployment.md](security-and-deployment.md)); circuit opens at ≥ 50% failures over 17 calls; retry max 3 attempts; timeout 950 ms; 0 duplicate slot reservations under repeated `slot.reserve` delivery |
+| **Source** | Failure of `airports-routes`, replica crash mid-Saga, **F2** `aircraft-maintenance` DB outage, or duplicate AMQP delivery |
+| **Stimulus** | Transient errors, timeouts (> 950 ms), outage opening CB (50% over 17 calls), `kubectl delete pod aircraft-maintenance-1`, `statefulset/postgres-aircraft-maintenance --replicas=0`, or re-published T2/T3 command |
+| **Environment** | 3 replicas per service on k3s with shared PostgreSQL stores (`sagas`, `departure_slots`, `aircraft_events`) |
+| **Artifact** | `AirportsRoutesResilience`, `StaleDataHeaderFilter`, `ScheduleFlightUseCase`, `SagaRecoveryService`, `ReserveDepartureSlotUseCase`, `RecordFlightCopyUseCase`, `SharedDatabase` (1 s timeout) |
+| **Response** | Reads fall back to cached route with stale headers; new Sagas fail fast with `503` + `Retry-After: 30`. Lost T2/T3 replies compensate idempotently; failed T2/T3 compensations leave Saga `COMPENSATING` for retry. Replicas without T1 skip recovery. Duplicate T2/T3 commands produce no state change |
+| **Response measure** | 0 lost requests during replica restarts (0/8163 failed in [security-and-deployment.md](security-and-deployment.md)); circuit opens at ≥ 50% over 17 calls; retry max 3; timeout 950 ms; 0 invariant violations across both k3s experiments; 0 duplicate reservations |
 
 **Implemented mechanisms & evidence:**
-- Unit tests verified: `AirportsRoutesResilienceTest` (3 retries, 50%/17 CB, 950 ms timeout, stale cache, observation/MDC propagation), `StaleDataHeaderFilterTest`, `ScheduleFlightSagaP3Test` (lost T2/T3 replies), `SagaRecoveryServiceTest` (forward resume, route-conflict compensation, missing-flight guard, already-`SCHEDULED` completion), `ReserveDepartureSlotUseCase` idempotency tests.
-- `[TO DO]` Execute and record both mandatory WP3 failure experiments (`airports-routes` outage + **F2** `aircraft-maintenance` DB unavailability) and capture Prometheus alert firing (`CircuitBreakerOpen`, `SagaCompensationRateHigh`) in Grafana.
+- **Experiment 1 on k3s** (`participant-k3s-20261224T125858`): `aircraft-maintenance-1` force-deleted mid-run; **1934/1934 Sagas `201 CONFIRMED`**, p95 **262 ms** (steady) / **279 ms** (fault) / **371 ms** (recovery), **1934 `AircraftReserved`**, **0 duplicates**, reads 100% `200`.
+- **Experiment 2 (F2) on k3s** (`database-k3s-20261224T130116`): `postgres-aircraft-maintenance` scaled to `0` for 30 s; **35/35** fault-phase Sagas refused **`503`** (p50 **3.9 s**, p95 **4.9 s**); after recovery **593 `CONFIRMED`/593 `AircraftReserved`** and **39 `ABORTED`/39 `AircraftReleased`**. Both `LatencyP95High` and `SagaCompensationRateHigh` alerts fired; complete 13-span trace `16ee8065ebe60b9c73b7fe1ba10758b7` captured in Jaeger ([saga-and-observability.md](saga-and-observability.md)).
+- **Duplicate message demos** (`duplicate-20261224T103608`, `duplicate-20261224T104448`): re-publishing T2/T3 commands left state unchanged.
+- **Unit tests:** `AirportsRoutesResilienceTest`, `StaleDataHeaderFilterTest`, `ScheduleFlightSagaP3Test`, `SagaRecoveryServiceTest`, `ScheduledFlightJpaRepositoryAdditionalTest`, `ViewScheduledFlightsByAircraftUseCaseTest`, `DepartureSlotUseCasesTest`, `RecordFlightCopyUseCaseTest`.
 
 ## 4. Maintainability — Modularity and Modifiability (Chosen)
 
@@ -57,11 +60,11 @@ Items marked **`[TO DO]`** require live cluster measurements before final PDF su
 | **Source** | Development team evolving API contracts (`v2 → v3`) or changing infrastructure/messaging adapters |
 | **Stimulus** | Introducing breaking API change **A3** (`status` object) without breaking v2 clients, or verifying `airports-routes` changes against consumer expectations |
 | **Environment** | CI/CD pipeline with Maven tests, Pact contract tests, and Blue-Green deployment (ADR 0008) |
-| **Artifact** | `FlightV3Controller`, `FlightController` (deprecated v2 with `Deprecation`, `Sunset`, `Link`), `docs/openapi/flight-ops.json`, Pact contracts (`AirportsRoutesHttpPactTest`, `SlotRepliesPactTest`), `deploy/blue-green.sh` |
-| **Response** | v2 and v3 coexist cleanly behind the same `ScheduleFlightUseCase`; breaking changes in `airports-routes` HTTP or T2 replies fail Pact verification before deployment; `flight-ops` switches traffic via Blue-Green with rollback |
-| **Response measure** | 10 Pact interactions verified; intentional rename of `slotNumber`/`distanceKm` caught 2/2 failing contract tests; Blue-Green test recorded 0 failed of 8395 requests ([security-and-deployment.md](security-and-deployment.md)) |
+| **Artifact** | `FlightV3Controller`, `FlightController`, `V2DeprecationHeaderFilter` (RFC 9745 `Deprecation`, `Sunset`, `Link` on all v2 responses incl. `/import` and errors), `docs/openapi/flight-ops.json`, Pact contracts, `deploy/blue-green.sh` |
+| **Response** | v2 and v3 coexist cleanly behind the same use cases; breaking changes in `airports-routes` HTTP or T2 replies fail Pact verification before deployment; `flight-ops` switches traffic via Blue-Green with rollback |
+| **Response measure** | 10 Pact interactions verified; intentional rename of `slotNumber`/`distanceKm` caught 2/2 failing contract tests; Blue-Green test recorded 0/8395 failed requests ([security-and-deployment.md](security-and-deployment.md)); full GitHub Actions pipeline green |
 
 **Implemented mechanisms & evidence:**
-- `FlightV3ControllerTest` verifies v3 `{code, reason, changedAt}` object and v2 deprecation headers.
+- GitHub Actions pipeline confirmed green on the repository (`3f41653`), covering unit tests, Compose/TLS/Newman, Docker image publishing, Pact contracts, alert tests, and k3s Blue-Green rollback.
+- `FlightV3ControllerTest` verifies v3 `{code, reason, changedAt}` object (persisted `statusChangedAt`, Saga `lastError`) and RFC 9745 `Deprecation: @1797984000`, `Sunset`, `Link` headers on `GET`/`POST`, `/import` (`201` and `403`), and `400` errors.
 - `docs/openapi/flight-ops.json` documents `/api/flights`, `/api/v2/flights` (deprecated), `/api/v2/flights/import`, and `/api/v3/flights`.
-- `[TO DO]` Confirm first green CI run of contract tests, alert tests, and k3s Blue-Green rollback on GitHub Actions.
