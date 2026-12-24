@@ -55,6 +55,11 @@ each save published an `aircraft.*` event.
 ## Consequences
 - With the event store down, aircraft cannot change, but every replica keeps answering reads from
   its projection (experiment F2).
+- Amended on 2026-12-24: the readiness of a replica includes the event store, as the brief asks of
+  the database of an instance. In k3s, with the store down, the entry stops sending requests to the
+  replicas within a few seconds and answers reads of aircraft with 503 itself; the projection only
+  answers the requests a replica has already received, and every request in compose, whose entry
+  has no health checks (F2 repeated in k3s, report 5.2).
 - A replica's listings show another replica's change up to half a second later; reading the
   aircraft itself, or listing on the replica that made the change, shows it at once.
 - Reads of one aircraft are never forwarded to a peer any more; the Postman tests of Assignments 1

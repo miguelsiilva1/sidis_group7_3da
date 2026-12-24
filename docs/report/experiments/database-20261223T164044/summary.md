@@ -69,4 +69,4 @@ Run of `deploy/compose/experiment.py database` on 2026-12-23, in compose: 4 clie
 | 2026-12-23T16:41:07.589Z | CS-TKA | 503 | 3032 | `75f0cdf3-8e35-41e8-afe1-be90da8988c8` | `39444468184f5c0127cc44b8ffb3c734` | aircraft-maintenance is not available, try again. |
 | 2026-12-23T16:41:07.672Z | CS-TKC | 503 | 3015 | `bc28af05-d076-42bf-aac7-152a539ad9ff` | `bbbc6bc8a49eb090693a87af07675984` | aircraft-maintenance is not available, try again. |
 
-The requests, the reads and the containers' logs of the run are beside this file.
+The requests and the reads of the run are beside this file; the runner keeps the containers' logs in target/experiments.
