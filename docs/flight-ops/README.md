@@ -114,7 +114,7 @@ Each copy carries the flight's version: C4 and C5 are idempotent, so a step can 
 - Calls to the other services carry the user's token, so each owner applies its own rules. Outside a
   user's request (sample flights copied at start-up, retried compensations) they carry the replica's
   service token (role `SERVICE`).
-- `/internal/replicas/**` (replication between replicas): role SERVICE only.
+- `/internal/replicas/**` (replication between replicas): only the token of flight-ops itself.
 
 ## 10. Known limitations
 

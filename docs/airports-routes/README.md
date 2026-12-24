@@ -170,7 +170,7 @@ only when data may be missing (both holders of some routes did not answer).
 - Every request needs a JWT issued by Keycloak; this service only validates it, without calling Keycloak.
 - Access by role (`SecurityConfig`), the same rules as the monolith for airports and routes; US203
   and US227 require ATCC.
-- `/internal/replicas/**` (replication between replicas): role SERVICE only, the token of a replica.
+- `/internal/replicas/**` (replication between replicas): only the token of airports-routes itself.
 - `/internal/**` (C2, C5): authenticated with the user's token forwarded by the calling service
   (or flight-ops' service token for C5 copies outside a user's request); not reachable through the
   virtual IP (404 at the entry).

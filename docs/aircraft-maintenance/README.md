@@ -107,7 +107,7 @@ when data may be missing (both holders of some records did not answer).
 
 - Every request needs a JWT issued by Keycloak, validated here without calling it.
 - Access by role (`SecurityConfig`), the same rules as the monolith.
-- `/internal/replicas/**` (replication between replicas): role SERVICE only.
+- `/internal/replicas/**` (replication between replicas): only the token of aircraft-maintenance itself.
 - `/internal/**` (C1, C3, C4): authenticated with the user's token forwarded by the calling service
   (or flight-ops' service token for C4 copies outside a user's request); not reachable through the
   virtual IP (404 at the entry).
