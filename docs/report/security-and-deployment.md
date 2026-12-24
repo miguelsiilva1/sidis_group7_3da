@@ -1,7 +1,6 @@
 # Report sections: security (WP4), deployment and governance (WP5)
 
 **Author of these sections:** Miguel Silva. Draft, to be joined with the sections of the other two members.
-**[TO DO]** marks what is not built or not measured yet: it must be replaced by the result, or go to the known limitations.
 
 ## Security
 
@@ -39,7 +38,8 @@ history of an aircraft (`GET /api/v3/aircraft/{id}/events`) included, and change
 
 Both are used (ADR 0005). Between replicas of the same service, a client's request is forwarded with the user's token:
 it is the same request, and the same role rules apply. Every internal route (`/internal/**`) takes only a service token,
-so the token of a user gets 403 there, even that of an administrator.
+so the token of a user gets 403 there, even that of an administrator. The replication routes (`/internal/replicas/**`)
+take only the token of the service itself: another service gets 403.
 
 ### Commands over RabbitMQ
 
@@ -107,7 +107,7 @@ The installation on three machines has not been repeated since Keycloak and mutu
 
 | Stage | State |
 |---|---|
-| Build and unit tests (1312) | done |
+| Build and unit tests (1412) | done |
 | Whole system in Docker Compose, TLS checks and Postman collections with Newman | done |
 | Images built and published in the GitHub registry, tagged with the commit | done |
 | Contract tests, and the tests of the alerts | done |
@@ -146,7 +146,23 @@ another tag: the test shows the procedure, not the compatibility between two dif
 
 ### Deprecation plan of version 2
 
-**[TO DO]** Written when version 3 exists: dates, `Deprecation` and `Sunset` headers, and how clients are told.
+Version 3 (variant A3) changes `status` from a text to an object, `{ "code", "reason", "changedAt" }`, with new codes:
+`SCHEDULED` became `CONFIRMED`, `CANCELED` became `ABORTED`. A client that compares the old text would break, so both
+versions run side by side over the same use cases, and a flight created in one is seen in the other.
+
+| Date | What happens |
+|---|---|
+| 23/12/2026 | version 3 available; version 2 (`/api/flights`, `/api/v2/flights`) deprecated |
+| January to May 2027 | clients move to `/api/v3/flights` |
+| 01/06/2027 | last warning to those still on version 2 |
+| 30/06/2027 | version 2 is removed and answers `410 Gone` |
+
+Clients are told in the answers themselves: `Deprecation: @1797984000` (RFC 9745), `Sunset: Wed, 30 Jun 2027 23:59:59 GMT`
+and a `Link` to version 3. The audit log has the user and the path of each request, which shows who still uses version 2.
+The Postman collection checks the headers. The table of all the codes and the steps for a client are in
+[api-deprecation-plan.md](../api-deprecation-plan.md), by Vasco Magolo, who also built version 3.
+
+Limit: the headers are in the successful answers to scheduling and listing flights, not yet in errors or in the import.
 
 ## Known limitations of these parts
 
