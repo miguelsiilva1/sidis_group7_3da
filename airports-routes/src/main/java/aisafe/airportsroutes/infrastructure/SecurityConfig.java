@@ -1,6 +1,7 @@
 package aisafe.airportsroutes.infrastructure;
 
 import aisafe.shared.infrastructure.security.JwtAuthenticationFilter;
+import aisafe.shared.infrastructure.security.ServiceAccess;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -60,6 +61,8 @@ public class SecurityConfig {
                         .requestMatchers("/internal/replicas/**").hasRole("SERVICE")
                         // Internal routes (copies of flights sent by flight-ops, queries from other services).
                         // Called with the service's own token (Client Credentials), never with a user's.
+                        // The copies of flights (contracts C4 and C5): flight-ops only, as the same command over AMQP
+                        .requestMatchers(HttpMethod.PUT, "/internal/flights/*").access(ServiceAccess.only("flight-ops"))
                         .requestMatchers("/internal/**").hasRole("SERVICE")
                         // WP #2A/2B - Airports
                         .requestMatchers(HttpMethod.POST, "/api/airports").hasRole("BACKOFFICE_OPERATOR") // US106, US207

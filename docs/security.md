@@ -27,10 +27,11 @@ Keycloak is down at that moment, the current token is used until it ends.
 | Replica → replica, a client's request that another replica holds | user, passed on | it is the same request to the same service: the same role rules must apply, and the audit trail keeps the user |
 | Replica → replica, `/internal/**` (replication, recovery, read model, lookups) | service | the replica acts for itself; often there is no user (startup, scheduled, commands) |
 | flight-ops → airports-routes and aircraft-maintenance, airports-routes → aircraft-maintenance, over HTTP (`/internal/**`) | service | the user was authorised where they called; the other service only has to know which service asks |
-| Commands and events over RabbitMQ | none: the RabbitMQ user of the service, and its certificate | the broker authenticates each service, and permissions limit it to its own exchange and queues; the commands of step T2 (`slot.reserve`, `slot.release`) are refused unless the broker confirms (`user_id`) that flight-ops sent them |
+| Commands and events over RabbitMQ | none: the RabbitMQ user of the service, and its certificate | the broker authenticates each service, and permissions limit it to its own exchange and queues; the commands of steps T2 (`slot.reserve`, `slot.release`), T3 and C5 (`flightcopy.record`) are refused unless the broker confirms (`user_id`) that flight-ops sent them |
 
 `/internal/**` takes only the role `SERVICE`: a user's token, even an administrator's, gets 403. See
-[ADR 0005](adr/0005-service-token-or-user-token.md).
+[ADR 0005](adr/0005-service-token-or-user-token.md). `PUT /internal/flights/*` (the copy of a flight, contracts C4
+and C5) takes only the token of flight-ops, as the same command over RabbitMQ: another service gets 403.
 
 ## Encryption in transit
 

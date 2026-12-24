@@ -31,6 +31,12 @@ public class FlightCopyCommandHandler implements CommandHandler {
         return TYPE;
     }
 
+    /** Contract C5 belongs to the SFO Saga of flight-ops. */
+    @Override
+    public String onlyFrom() {
+        return "flight-ops";
+    }
+
     @Override
     public Object handle(JsonNode payload) {
         return recordFlightCopy.execute(payloads.read(payload, RecordFlightCopyRequest.class));

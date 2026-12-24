@@ -34,19 +34,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class FlightOpsHttpPactTest {
 
     @Value("${local.server.port}") private int port;
-    @Autowired private ServiceTokens serviceTokens;
+    /** The consumer is flight-ops: its token, as one of its replicas would send it (the copies are its alone). */
+    private ServiceTokens flightOps;
+    @Value("${security.jwt.secret}") private String secret;
     @Autowired private RouteRepository routes;
 
     @BeforeEach
     void setUp(PactVerificationContext context) {
         context.setTarget(new HttpTestTarget("localhost", port));
+        flightOps = new ServiceTokens(secret, "flight-ops-0");
     }
 
     @TestTemplate
     @ExtendWith(PactVerificationInvocationContextProvider.class)
     void answersAsAgreed(PactVerificationContext context, HttpRequest request) {
-        // The token of the contract is only an example: a real one, of a service, takes its place
-        request.setHeader("Authorization", "Bearer " + serviceTokens.current());
+        // The token of the contract is only an example: a real one, of flight-ops, takes its place
+        request.setHeader("Authorization", "Bearer " + flightOps.current());
         context.verifyInteraction();
     }
 
