@@ -77,7 +77,9 @@ spec:
             - { name: KC_HTTP_ENABLED, value: "false" }
             - { name: KC_HTTPS_CERTIFICATE_FILE, value: /tls/tls.crt }
             - { name: KC_HTTPS_CERTIFICATE_KEY_FILE, value: /tls/tls.key }
-            - { name: JAVA_OPTS_KC_HEAP, value: "-XX:MaxRAMPercentage=60" }
+            # A fixed heap, as in compose: 60% of the limit left too little for the metaspace and the
+            # threads on a machine with many cores (16), and the pod was OOMKilled at start
+            - { name: JAVA_OPTS_KC_HEAP, value: "-Xms128m -Xmx384m" }
             - { name: KC_BOOTSTRAP_ADMIN_USERNAME, valueFrom: { secretKeyRef: { name: keycloak-realm, key: admin-username } } }
             - { name: KC_BOOTSTRAP_ADMIN_PASSWORD, valueFrom: { secretKeyRef: { name: keycloak-realm, key: admin-password } } }
             - { name: AISAFE_ADMIN_PASSWORD, valueFrom: { secretKeyRef: { name: keycloak-realm, key: admin-user-password } } }
