@@ -8,7 +8,10 @@ import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -88,6 +91,15 @@ public class SagaStateService implements SagaStatePort {
     }
 
     @Override
+    public void markSlotReleased(String sagaId) {
+        repository.findById(sagaId).ifPresent(entity -> {
+            entity.setT2SlotReserved(false);
+            entity.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
+            repository.save(entity);
+        });
+    }
+
+    @Override
     public void markAircraftPending(String sagaId) {
         repository.findById(sagaId).ifPresent(entity -> {
             entity.setT3AircraftReserved(true);
@@ -111,6 +123,15 @@ public class SagaStateService implements SagaStatePort {
         repository.findById(sagaId).ifPresent(entity -> {
             entity.setT3AircraftReserved(false);
             entity.setLastError(truncate(reason));
+            entity.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
+            repository.save(entity);
+        });
+    }
+
+    @Override
+    public void markAircraftReleased(String sagaId) {
+        repository.findById(sagaId).ifPresent(entity -> {
+            entity.setT3AircraftReserved(false);
             entity.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
             repository.save(entity);
         });
@@ -153,6 +174,22 @@ public class SagaStateService implements SagaStatePort {
         return repository.findLatestByFlightId(flightId)
                 .map(SagaInstance::getLastError)
                 .filter(error -> error != null && !error.isBlank());
+    }
+
+    @Override
+    public Map<String, String> findLastErrorsByFlightIds(Collection<String> flightIds) {
+        if (flightIds == null || flightIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> errors = new HashMap<>();
+        // Query is ordered by updated_at DESC, so the first non-blank error per flight wins.
+        for (SagaInstance saga : repository.findLatestByFlightIds(flightIds)) {
+            String error = saga.getLastError();
+            if (saga.getFlightId() != null && error != null && !error.isBlank()) {
+                errors.putIfAbsent(saga.getFlightId(), error);
+            }
+        }
+        return errors;
     }
 
     private static String truncate(String error) {

@@ -4,6 +4,8 @@ import aisafe.flights.application.SlotReservationPort.SlotReservationResult;
 import aisafe.flights.domain.SagaStep;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -25,12 +27,20 @@ public interface SagaStatePort {
 
     void markSlotRejected(String sagaId, String reason);
 
+    /** Records that the T2 departure slot reservation has been released during compensation. */
+    default void markSlotReleased(String sagaId) {
+    }
+
     /** Records intent to call T3 before sending the command, so a lost reply or crash still triggers cancellation. */
     void markAircraftPending(String sagaId);
 
     void markAircraftReserved(String sagaId);
 
     void markAircraftRejected(String sagaId, String reason);
+
+    /** Records that the T3 aircraft reservation has been canceled during compensation. */
+    default void markAircraftReleased(String sagaId) {
+    }
 
     void markCompleted(String sagaId);
 
@@ -41,5 +51,10 @@ public interface SagaStatePort {
     /** Returns the recorded failure/compensation reason for a flight's latest Saga, if any. */
     default Optional<String> findLastErrorByFlightId(String flightId) {
         return Optional.empty();
+    }
+
+    /** Batched lookup of the latest failure/compensation reason per flight id. */
+    default Map<String, String> findLastErrorsByFlightIds(Collection<String> flightIds) {
+        return Map.of();
     }
 }

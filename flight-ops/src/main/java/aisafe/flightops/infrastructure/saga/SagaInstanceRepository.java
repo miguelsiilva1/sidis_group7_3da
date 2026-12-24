@@ -114,6 +114,15 @@ public class SagaInstanceRepository {
                 .query(SagaInstanceRepository::read).list().stream().findFirst();
     }
 
+    public List<SagaInstance> findLatestByFlightIds(Collection<String> flightIds) {
+        if (flightIds == null || flightIds.isEmpty()) {
+            return List.of();
+        }
+        return database.jdbc().sql("SELECT * FROM saga_instance WHERE flight_id IN (:flightIds) ORDER BY updated_at DESC")
+                .param("flightIds", flightIds)
+                .query(SagaInstanceRepository::read).list();
+    }
+
     private static List<String> names(Collection<SagaStatus> statuses) {
         return statuses.stream().map(Enum::name).toList();
     }
