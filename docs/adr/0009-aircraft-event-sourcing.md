@@ -1,6 +1,6 @@
 # 0009 - The aircraft from its event stream: a projection on every replica, no A1 replication
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 Assignment 3 asks for the aircraft to be persisted with Event Sourcing: its state is never updated
