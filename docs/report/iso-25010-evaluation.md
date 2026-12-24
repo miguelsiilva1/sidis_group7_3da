@@ -33,8 +33,9 @@ Quality evaluation using **ISO/IEC 25010:2023** (the current published edition o
 | **Response measure** | SLI/SLO targets in [slis-slos.md](../slis-slos.md): **p95 latency < 500 ms**, **error rate < 0.5%** (matching `LatencyP95High` alert) |
 
 **Implemented mechanisms & evidence:**
-- Measured steady-state capacity on k3s in `participant-k3s-20261224T125858`: **534 SFO Sagas in 20 s (~26.7 Sagas/s)**, **100% `201 Created`**, p50 **134 ms**, p95 **262 ms** (< 500 ms SLO); `GET /api/aircrafts/CS-TKA` p95 **43 ms**.
-- `k6` script ready in [load-test-sli.js](../../scripts/load-test-sli.js) (thresholds `p(95)<500`, `rate<0.005`, seeded aircraft `CS-TKA`). **`k6` was not yet executed in this environment** (`k6`/Docker unavailable); run against k3s and append its summary to close the mixed-read SLO table in [slis-slos.md](../slis-slos.md).
+- **k6 mixed-read load test on k3s** ([load-test-sli.js](../../scripts/load-test-sli.js), `grafana/k6`, 2026-12-24, ramping 10 → 20 VUs over 2 min against `GET /api/v3/flights`, `GET /api/v2/flights`, `GET /api/routes`, `GET /api/aircrafts`): **9,589 requests** (**79.71 req/s**), **0.00% errors** (SLO `< 0.5%`), **avg 14.44 ms**, **p50 12.44 ms**, **p90 21.41 ms**, **p95 24.91 ms** (SLO `< 500 ms`), **max 226.16 ms**, **14,383/14,383 checks passed** (incl. RFC 9745 `Deprecation` and `Sunset` headers on v2).
+- **SFO Saga write capacity on k3s** (`participant-k3s-20261224T125858`, 4 concurrent clients): **534 Sagas in 20 s (~26.7 Sagas/s)**, **100% `201 Created`**, p50 **134 ms**, p95 **262 ms** (< 500 ms SLO); `GET /api/aircrafts/CS-TKA` p95 **43 ms**.
+- **Accumulated-flights re-measurement (`experiment.py participant --k3s`, 2026-12-24):** Run 1 (0 → 1,471 flights): steady p50 **222 ms**, p95 **435 ms** (1,471/1,471 `CONFIRMED`, 0 problems); Run 2 (1,471 → 2,509 flights): steady p50 **322 ms**, p95 **481 ms** (1,038/1,038 `CONFIRMED`, 0 problems).
 
 ## 3. Reliability — Fault Tolerance and Recoverability (Chosen)
 

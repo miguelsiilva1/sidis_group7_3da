@@ -37,5 +37,17 @@ k6 run \
   scripts/load-test-sli.js
 ```
 
-> **Note:** Live load-test evidence (k6 summary + Prometheus/Grafana captures) must be collected once
-> the full k3s cluster with observability is deployed, and inserted into the report.
+## Measured Load Test Results (k3s, 2026-12-24)
+
+Executed with `grafana/k6` (`--network host`, `SSL_CERT_FILE=deploy/entry.crt`) against the local
+k3s cluster (`CONFIG=deploy/config.laptop.sh`): ramping 10 → 20 VUs over 2 minutes (`CS-TKA`).
+
+| Metric | Measured Value | SLO Threshold | Status |
+|---|---|---|---|
+| Total requests | **9,589** (**79.71 req/s**) | — | — |
+| Checks passed | **14,383 / 14,383 (100.00%)** | 100% | PASS |
+| Error rate (`http_req_failed`) | **0.00%** (0 / 9,589) | `< 0.5%` | PASS |
+| Latency avg / median (`p50`) | **14.44 ms** / **12.44 ms** | — | — |
+| Latency `p90` / **`p95`** / max | **21.41 ms** / **24.91 ms** / **226.16 ms** | `p95 < 500 ms` | PASS |
+| RFC 9745 `Deprecation` & `Sunset` headers on v2 | **100%** verified | present | PASS |
+| Completed iterations | **2,397** (19.93/s) | — | — |
