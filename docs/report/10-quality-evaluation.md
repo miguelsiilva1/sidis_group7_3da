@@ -16,7 +16,7 @@ Quality evaluation using **ISO/IEC 25010:2023** (the current published edition o
 | **Response measure** | 100% of rejected spoofing attempts recorded in audit log; 0 unauthenticated accesses accepted; every SFO Saga transition traceable by `sagaId` and `traceId` in Loki/Jaeger |
 
 **Implemented mechanisms & evidence:**
-- Measured in [section 8](08-security.md): spoofed `slot.release` header rejected with `403` and logged; spoofed `user_id` rejected by RabbitMQ (`PRECONDITION_FAILED`); 20/20 TLS checks passed; 415/415 security Postman assertions passed.
+- Measured in [section 8](08-security.md): spoofed `slot.release` header rejected with `403` and logged; spoofed `user_id` rejected by RabbitMQ (`PRECONDITION_FAILED`); 20/20 TLS checks passed; 442/442 Postman assertions passed.
 - Event Sourcing audit trail active in `aircraft_events` with `AUDITOR` read-only history/state endpoints ([section 5](05-event-sourcing.md), `AircraftEventSourcingSecurityTest`).
 - Sender restrictions enforced on `slot.reserve`/`slot.release`, `flightcopy.record` (`FlightCopyRouteSecurityTest` across `aircraft-maintenance` and `airports-routes`), and `/internal/replicas/**` (`ReplicaRouteSecurityTest`).
 - `FlightOpsRolesSecurityTest` verifies `POST /api/v2/flights/import` rejects `FLIGHT_PLANNER`, `AUDITOR`, and `MAINTENANCE_ENGINEER` (`403`) and permits `BACKOFFICE_OPERATOR`.

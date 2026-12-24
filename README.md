@@ -14,7 +14,7 @@ AISafe is designed to manage the operational data of an airline organisation. It
 
 The system is distributed (SIDIS): the original monolith is split into **three services**, each running as **three replicas** with their own database. A replica that does not hold the requested data asks its peers (peer-to-peer forwarding and aggregation), every write is copied to other replicas (eventual consistency), and the system keeps answering with a replica or a whole machine down.
 
-The system is built around **role-based access control** with five distinct roles:
+The system is built around **role-based access control** with eight roles:
 
 | Role                   | Description                                                           |
 | ---------------------- | --------------------------------------------------------------------- |
@@ -23,8 +23,25 @@ The system is built around **role-based access control** with five distinct role
 | ATCC                   | Air Traffic Control - route and airport visibility, flight scheduling |
 | Maintenance Technician | Record maintenance operations                                         |
 | Maintenance Supervisor | Manage parts, templates, and maintenance oversight                    |
+| Flight Planner         | Schedules flights; can do what ATCC does (Assignment 3)               |
+| Maintenance Engineer   | Can do what the technician and the supervisor do (Assignment 3)       |
+| Auditor                | Only reads, including the event history of each aircraft (Assignment 3) |
 
 All endpoints are authenticated via **JWT** (issued by Keycloak, checked by each service) and return **HAL-compliant** responses (HATEOAS) with links to related resources.
+
+## Assignment 3
+
+What Assignment 3 added. The technical report, one file per section, starts at [`docs/report/README.md`](docs/report/README.md).
+
+| Topic | What exists | Where |
+| ----- | ----------- | ----- |
+| Distributed transactions | Orchestrated Saga to schedule a flight, with compensation and recovery; a second Saga designed as choreography | [SFO](docs/report/03-sfo-saga.md), [GAUM](docs/report/04-gaum-saga.md) |
+| Event Sourcing | Each aircraft is the replay of its events, with snapshots and questions about the past | [section 5](docs/report/05-event-sourcing.md) |
+| Resilience | Timeout, retry, circuit breaker, bulkhead and fallback; two failure experiments | [section 6](docs/report/06-resilience.md) |
+| Observability | Prometheus, Grafana, Loki and Jaeger, with three alerts and one trace per Saga | [section 7](docs/report/07-observability.md) |
+| Security | Keycloak (OAuth2), service tokens, mutual TLS, access-control matrix | [section 8](docs/report/08-security.md) |
+| Deployment | CI/CD, Pact contracts, Blue-Green with rollback, API v3 with v2 deprecated | [section 9](docs/report/09-deployment-and-governance.md) |
+| Decisions | Ten ADRs | [`docs/adr/`](docs/adr/README.md) |
 
 ## Tech Stack
 
@@ -33,7 +50,11 @@ All endpoints are authenticated via **JWT** (issued by Keycloak, checked by each
 | Language       | Java 25                                                          |
 | Framework      | Spring Boot 4                                                    |
 | Persistence    | Spring Data JPA + Hibernate + H2 (one file per replica) + Flyway; one PostgreSQL per service for what its replicas share |
-| Security       | Spring Security + JWT, HTTPS at the entry, audit trail           |
+| Security       | Spring Security + JWT (Keycloak), HTTPS at the entry, mutual TLS between services, audit trail |
+| Messaging      | RabbitMQ over TLS (events and the commands of the Saga)          |
+| Resilience     | Resilience4j                                                     |
+| Observability  | Prometheus, Grafana, Loki, Fluent Bit, Jaeger (OpenTelemetry)    |
+| Contract tests | Pact                                                             |
 | API style      | REST + HATEOAS (Spring HATEOAS)                                  |
 | API docs       | SpringDoc OpenAPI (Swagger UI)                                   |
 | Validation     | Jakarta Validation + Hibernate Validator                         |
@@ -138,6 +159,13 @@ deploy/test.sh        # TLS checks and Postman collections
 deploy/teardown.sh    # deletes it
 ```
 
+Optional, after `deploy/setup.sh`:
+
+```bash
+deploy/setup.sh observability      # Prometheus, Grafana, Loki and Jaeger (about 1 GB more of memory)
+deploy/blue-green.sh start IMAGE   # a new version of flight-ops beside the old one; then switch, rollback or finish
+```
+
 **On a cluster of three nodes** (three VMs on Proxmox, or three existing Debian/Ubuntu machines):
 
 ```bash
@@ -177,7 +205,8 @@ Ask Keycloak for a token (`POST /realms/aisafe/protocol/openid-connect/token`), 
 
 ## The system running
 
-Screenshots of the reference cluster (3 VMs on Proxmox), taken from a computer on its network.
+The dashboards and the trace of Assignment 3 are in the [report](docs/report/07-observability.md). The screenshots below
+are of Assignment 1, on the reference cluster (3 VMs on Proxmox).
 
 **The cluster**: three k3s nodes, one replica of each service per node (and, when they were taken, one login: today Keycloak), an entry
 (Envoy) on every node, and the four virtual IPs on port 443.
@@ -284,6 +313,7 @@ Use the `-l` flag to preview which files would be converted without actually gen
 
 ## Documentation
 
+- Technical report of Assignment 3: [`docs/report/README.md`](docs/report/README.md).
 - Distributed system (SIDIS): [`docs/README.md`](docs/README.md), with one folder per service ([aircraft-maintenance](docs/aircraft-maintenance/README.md), [airports-routes](docs/airports-routes/README.md), [flight-ops](docs/flight-ops/README.md)).
 - Use cases, contracts and global artifacts of the distributed system (as in the monolith's documentation): [`docs/system-documentation/`](docs/system-documentation/README.md): every user story with its SSD and SD, the contracts C1-C5, glossary and FURPS+.
 - Team and tasks: [`docs/TeamMembersAndTasks.md`](docs/TeamMembersAndTasks.md).
