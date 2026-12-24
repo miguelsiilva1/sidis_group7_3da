@@ -240,9 +240,15 @@ class ReadModelIntegrationTest {
 
     /** As flight-ops sends it: the command dispatcher takes it from the queue and answers. */
     private CommandReply c4(Map<String, Object> copy) {
+        return c4(copy, "flight-ops");
+    }
+
+    /** @param sender the user RabbitMQ checked the message against */
+    private CommandReply c4(Map<String, Object> copy, String sender) {
         MessageProperties properties = new MessageProperties();
         properties.setHeader(Messaging.COMMAND_TYPE_HEADER, FlightCopyCommandHandler.TYPE);
         properties.setHeader(Messaging.SENDER_HEADER, "flight-ops");
+        properties.setReceivedUserId(sender);
         Message answer = commands.onCommand(new Message(objectMapper.writeValueAsBytes(copy), properties));
         return objectMapper.readValue(answer.getBody(), CommandReply.class);
     }
@@ -266,6 +272,12 @@ class ReadModelIntegrationTest {
         Map<String, Object> invalid = new java.util.HashMap<>(copy);
         invalid.remove("departureDateTime");
         assertEquals(400, c4(invalid).status());
+
+        // T3 belongs to the Saga of flight-ops: another service is refused, whatever its header says
+        Map<String, Object> forged = new java.util.HashMap<>(copy);
+        forged.put("id", "rm-cmd-3");
+        assertEquals(403, c4(forged, "airports-routes").status());
+        assertTrue(flightCopyRepository.findById("rm-cmd-3").isEmpty());
     }
 
     /** C1 and C3 as queries over the broker, for a copy that does not have the key yet. */
