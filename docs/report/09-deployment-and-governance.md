@@ -83,7 +83,7 @@ and a `Link` to version 3. The audit log has the user and the path of each reque
 The Postman collection checks the headers. The table of all the codes and the steps for a client are in
 [api-deprecation-plan.md](../api-deprecation-plan.md), by Vasco Magolo, who also built version 3.
 
-Limit: the headers are in the successful answers to scheduling and listing flights, not yet in errors or in the import.
+The headers are in every answer of these routes, errors and `/import` included (`V2DeprecationHeaderFilter`).
 
 ## 9.6 SLIs, SLOs and load test
 

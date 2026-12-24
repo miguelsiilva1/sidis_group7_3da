@@ -51,7 +51,7 @@ Quality evaluation using **ISO/IEC 25010:2023** (the current published edition o
 **Implemented mechanisms & evidence:**
 - **Experiment 1 on k3s** (`participant-k3s-20261224T125858`): `aircraft-maintenance-1` force-deleted mid-run; **1934/1934 Sagas `201 CONFIRMED`**, p95 **262 ms** (steady) / **279 ms** (fault) / **371 ms** (recovery), **1934 `AircraftReserved`**, **0 duplicates**, reads 100% `200`.
 - **Experiment 2 (F2) on k3s** (`database-k3s-20261224T130116`): `postgres-aircraft-maintenance` scaled to `0` for 30 s; **35/35** fault-phase Sagas refused **`503`** (p50 **3.9 s**, p95 **4.9 s**); after recovery **593 `CONFIRMED`/593 `AircraftReserved`** and **39 `ABORTED`/39 `AircraftReleased`**. Both `LatencyP95High` and `SagaCompensationRateHigh` alerts fired; complete 13-span trace `16ee8065ebe60b9c73b7fe1ba10758b7` captured in Jaeger ([section 7](07-observability.md)).
-- **Duplicate message demos** (`duplicate-20261224T103608`, `duplicate-20261224T104448`): re-publishing T2/T3 commands left state unchanged.
+- **Duplicate message demos:** the first run (`duplicate-20261224T103608`) showed a repeated `slot.reserve` taking a slot again after its release; with that corrected, the second (`duplicate-20261224T104448`) changed nothing ([section 3.4](03-sfo-saga.md)).
 - **Unit tests:** `AirportsRoutesResilienceTest`, `StaleDataHeaderFilterTest`, `ScheduleFlightSagaP3Test`, `SagaRecoveryServiceTest`, `ScheduledFlightJpaRepositoryAdditionalTest`, `ViewScheduledFlightsByAircraftUseCaseTest`, `DepartureSlotUseCasesTest`, `RecordFlightCopyUseCaseTest`.
 
 ## 10.4 Maintainability — Modularity and Modifiability (Chosen)
