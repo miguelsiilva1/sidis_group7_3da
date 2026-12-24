@@ -180,12 +180,8 @@ public class ScheduleFlightUseCase {
         Object lock = aircraftLocks.computeIfAbsent(aircraftId, k -> new Object());
         synchronized (lock) {
             saved = inOwnTransaction(() -> {
-                boolean overlappingFlight = flightsAcrossReplicas.findAll().stream()
-                        .map(Versioned::value)
-                        .filter(f -> f.getAircraftRegistrationNumber().getNumber().equalsIgnoreCase(aircraftId))
-                        .filter(f -> f.getStatus() != FlightStatus.CANCELED)
-                        .anyMatch(f -> f.getDepartureDateTime().isBefore(request.arrivalDateTime())
-                                && f.getArrivalDateTime().isAfter(request.departureDateTime()));
+                boolean overlappingFlight = flightsAcrossReplicas.hasOverlappingFlight(
+                        aircraftId, request.departureDateTime(), request.arrivalDateTime());
                 boolean overlappingSaga = sagaStatePort != null && sagaStatePort.hasOverlappingInProgressSaga(
                         aircraftId, request.departureDateTime(), request.arrivalDateTime());
                 if (overlappingFlight || overlappingSaga) {

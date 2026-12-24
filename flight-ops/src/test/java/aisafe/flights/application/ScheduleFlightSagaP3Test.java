@@ -209,6 +209,7 @@ class ScheduleFlightSagaP3Test {
         when(fleet.findRoute("OPO", "LIS")).thenReturn(Optional.of(activeRoute()));
         when(fleet.findAircraft("CS-TPA")).thenReturn(Optional.of(availableAircraft()));
         when(across.findAll()).thenAnswer(inv -> store.stream().map(f -> new Versioned<>(f, 1L)).toList());
+        when(across.hasOverlappingFlight(anyString(), any(), any())).thenCallRealMethod();
         when(repo.save(any(ScheduledFlight.class))).thenAnswer(inv -> {
             ScheduledFlight f = inv.getArgument(0);
             ScheduledFlight persisted = savedCopy(f, f.getId() != null ? f.getId() : ids.getAndIncrement());

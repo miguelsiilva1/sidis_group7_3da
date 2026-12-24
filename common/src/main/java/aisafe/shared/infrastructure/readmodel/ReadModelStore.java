@@ -83,6 +83,14 @@ public class ReadModelStore {
                 type);
     }
 
+    /** Raw JSON payloads of live rows matching a case-insensitive substring (avoids double-parsing unrelated rows). */
+    public List<String> findContentsContaining(String type, String needle) {
+        return jdbc.query("SELECT content FROM read_model WHERE entity_type = ? AND deleted = FALSE "
+                        + "AND UPPER(content) LIKE ?",
+                (rs, n) -> rs.getString("content"),
+                type, "%" + needle.toUpperCase() + "%");
+    }
+
     /** One entity, unless the read model does not have it or it is deleted. */
     public Optional<Row> find(String type, String key) {
         return jdbc.query("SELECT entity_key, content, version FROM read_model "
