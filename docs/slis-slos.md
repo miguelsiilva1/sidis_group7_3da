@@ -59,3 +59,9 @@ The script reads only (flights v3 and v2, routes, aircraft). The capacity for wr
 steady state of the failure experiments (report section 5.2): 4 clients without pause gave about 27 SFO
 Sagas a second with p95 0.26 s in the same cluster, each Saga a flight, T2, T3 and their messages. Neither
 run reached a limit of the laptop: the load that breaks the SLOs was not looked for.
+
+![The AISafe dashboard during the load test: requests per second and latency of each service](report/experiments/load-k6-k3s-20261224T134212/grafana.jpg)
+
+The dashboard shows the requests rising to about 60 a second on flight-ops and 30 on each of the other
+two, no 5xx, and the p95 of each service around 20 ms; the higher latency before 13:42:40 is the tail of
+`deploy/test.sh`, which ran just before and is still in the 5 minute window.
