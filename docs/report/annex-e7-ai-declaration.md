@@ -62,6 +62,7 @@
 | Readiness (WP2) | The H2, the shared store and RabbitMQ of each replica in its readiness group | `SharedStoreHealthIndicator` (common), the three `application.properties`, report section 6 | A test closes the event store and expects 503 on readiness and 200 on liveness; it was checked to fail without the change |
 | Deployment view (WP2) | The Kubernetes deployment diagram and its description | report 4.6 | Every element checked against the manifests; the diagram rendered with mermaid-cli |
 | Experiments in k3s (WP3) | The cluster mode of the runner, both experiments in a local k3s cluster, the dashboard and trace captures | `experiment.py`, `deploy/keycloak/keycloak.yaml`, `deploy/manifests/observability.yaml`, report 5.2 | The cluster showed Keycloak, Jaeger and Grafana OOMKilled (heap, trace store and limit corrected) and a runner that reused days of an earlier run; the runs were repeated on a cluster built from scratch |
+| Load test (WP5) | The k6 script of Vasco run against the k3s cluster, its SLIs read again in Prometheus | `docs/slis-slos.md`, `docs/report/experiments/load-k6-k3s-*` | Both thresholds met; the per-service p95 and the 5xx checked in Prometheus; the login token removed from the saved k6 summary |
 
 ### Critical Assessment
 

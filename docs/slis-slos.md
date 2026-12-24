@@ -37,5 +37,25 @@ k6 run \
   scripts/load-test-sli.js
 ```
 
-> **Note:** Live load-test evidence (k6 summary + Prometheus/Grafana captures) must be collected once
-> the full k3s cluster with observability is deployed, and inserted into the report.
+## Load Test Results
+
+**Author:** Diogo Nogueira (the run; the script and the SLOs are Vasco Magolo's).
+
+Run on 24 December 2026, 13:42:12 to 13:44:12 UTC, against the k3s cluster of
+`CONFIG=deploy/config.laptop.sh deploy/setup.sh` (one node, three replicas of each service behind Envoy,
+built from scratch, after `deploy/test.sh` passed), with the command above and k6 2.4.0. The output and the
+summary are in `docs/report/experiments/load-k6-k3s-20261224T134212/`.
+
+| Measure | Result | SLO | Met |
+|---|---|---|---|
+| Requests | 9869 in 2 min, 82 per second at up to 20 virtual users | | |
+| Latency p95, all requests (k6) | 21.0 ms (median 8.9 ms, max 137.5 ms) | <= 500 ms | yes |
+| Failed requests (k6) | 0 of 9869 (0.00%) | < 0.5% | yes |
+| Checks (status 200, v2 `Deprecation` and `Sunset`) | 14803 of 14803 | | yes |
+| Latency p95 per service at 13:44 (Prometheus, `aisafe:request_duration_ms:p95_5m`) | aircraft-maintenance 19.3 ms, airports-routes 24.6 ms, flight-ops 24.2 ms | <= 500 ms | yes |
+| 5xx at the entry (Prometheus, Envoy) | 0 for each service | availability >= 99.5% | yes |
+
+The script reads only (flights v3 and v2, routes, aircraft). The capacity for writes is measured by the
+steady state of the failure experiments (report section 5.2): 4 clients without pause gave about 27 SFO
+Sagas a second with p95 0.26 s in the same cluster, each Saga a flight, T2, T3 and their messages. Neither
+run reached a limit of the laptop: the load that breaks the SLOs was not looked for.
