@@ -32,7 +32,7 @@ checked by `ArchitectureTest`. What the distribution added:
 
 | Component                                                                            | Where                          | What it does                                                                         |
 | ------------------------------------------------------------------------------------ | ------------------------------ | ------------------------------------------------------------------------------------ |
-| `Fleet` / `HttpFleet`                                                                | `fleet`                        | Port to aircraft-maintenance (C1, C3). Sends the user's token and the correlation id |
+| `Fleet` / `HttpFleet`                                                                | `fleet`                        | Port to aircraft-maintenance (C1, C3). Sends the service's token and the correlation id |
 | `RoutesAcrossReplicas`, `FlightCopiesAcrossReplicas`                                 | `routes`, `flightcopies`       | Every route or flight copy of all replicas, for listings, reports and checks         |
 | `RecordFlightCopyUseCase`, `FlightCopyController`                                    | `flightcopies`                 | Receives the copies of the flights from flight-ops (C5)                              |
 | `RouteInternalController`, `ViewRouteForServicesUseCase`                             | `routes`                       | Route data for other services and for the peers (C2)                                 |
@@ -50,8 +50,8 @@ The diagram shows the service as it runs now, with events on. `HttpFleet`, `Gath
 
 The service keeps its own copies of types that belong to other services (`IataCode` is its own;
 `ModelName` names a model of aircraft-maintenance), instead of sharing them through `common`
-(decision D1). Aircraft are never stored here: they are asked to aircraft-maintenance every time
-(`AircraftInfo`), so the answer is always the owner's.
+(decision D1). Aircraft belong to aircraft-maintenance: with events on, each replica reads them from
+a copy kept by the events (section 12.2b); without events, it asks for them every time (`AircraftInfo`).
 
 ## 4. Where the data lives
 
@@ -73,11 +73,13 @@ replica can be lost without losing data.
 | C3  | → aircraft-maintenance | `GET /internal/aircraft-models/{name}`        | 200 if the model exists, 404 if not                                                                       |
 | C5  | flight-ops →           | `PUT /internal/flights/{id}`                  | 200 stored (idempotent); 404 route does not exist; 409 route not active                                   |
 
-All of them are commands or queries over HTTP, with the user's token (the C5 copies that flight-ops
-sends outside a user's request carry its service token instead): there are no events or
-message queues (Assignment 1). Calls to aircraft-maintenance go to the Envoy entry of the same
-node, which picks a ready replica and repeats the request on another one if it fails. Timeouts:
-1 s to connect, 10 s to answer.
+The table shows the contracts over HTTP, used when events are off: each call carries the token of the
+calling service ([ADR 0005](../adr/0005-service-token-or-user-token.md)) and goes to the Envoy entry of
+the same node, which picks a ready replica and repeats the request on another one if it fails.
+Timeouts: 1 s to connect, 10 s to answer.
+
+With events on, as deployed, the same contracts go through RabbitMQ (section 12.2b), and step T2 of
+the SFO Saga exists only there: `slot.reserve` and `slot.release`, accepted only from flight-ops.
 
 **Routes that changed service (D2):** US203 and US227 used `/api/aircrafts/...` in the monolith. They
 need the routes, and aircraft-maintenance must not depend on airports-routes, so they moved here:
@@ -167,18 +169,20 @@ only when data may be missing (both holders of some routes did not answer).
 | One replica down                     | Its routes are still served by the successor; listings complete; the entry stops sending it requests |
 | Replica restarts (disk kept)         | Asks its peers for what changed before reporting ready                                               |
 | Replica reborn empty on another node | Recovers the catalogs and its routes from the peers before reporting ready                           |
-| aircraft-maintenance down            | US106a, US203 and US227 answer **503** with `Retry-After`; everything else keeps working             |
+| aircraft-maintenance down            | US106a, US203 and US227 use the copy of the fleet; **503** with `Retry-After` only for what it lacks, or without events |
 | flight-ops down                      | Nothing here depends on it; flight copies already received keep counting in US214                    |
 
 ## 10. Security
 
 - Every request needs a JWT issued by Keycloak; this service only validates it, without calling Keycloak.
-- Access by role (`SecurityConfig`), the same rules as the monolith for airports and routes; US203
-  and US227 require ATCC.
+- Access by role (`SecurityConfig`), the rules of the monolith plus the roles of Assignment 3:
+  FLIGHT_PLANNER can do what ATCC can, and AUDITOR can only read. Every endpoint is in the
+  [access-control matrix](../security.md).
 - `/internal/replicas/**` (replication between replicas): only the token of airports-routes itself.
-- `/internal/**` (C2, C5): authenticated with the user's token forwarded by the calling service
-  (or flight-ops' service token for C5 copies outside a user's request); not reachable through the
-  virtual IP (404 at the entry).
+- `/internal/**` (C2, C5): only the token of a service, never a user's; C5 only from flight-ops. Not
+  reachable through the virtual IP (404 at the entry).
+- Connections between services and replicas use mutual TLS, and RabbitMQ accepts only TLS
+  ([ADR 0006](../adr/0006-mutual-tls.md)).
 - Every log line carries the replica (`nodeId`) and the correlation id (`X-Correlation-Id`), also
   across services.
 
@@ -192,12 +196,13 @@ only when data may be missing (both holders of some routes did not answer).
 - **Right after a replica restarts:** for a few seconds a request may get 503 (try again) for a
   route that exists.
 - **Tombstones are never removed:** irrelevant with the volumes of the project.
-- **No TLS yet** between services and replicas (plain HTTP inside the cluster).
+- **One PostgreSQL for the departure slots:** if it is down, the replicas are not ready and the
+  service leaves the entry ([ADR 0007](../adr/0007-shared-stores.md)).
 
 ## 12. Assignment 2: events and CQRS
 
-Off by default (`EVENTS_ENABLED=false`): without it the service works exactly as described above,
-with no broker. With `EVENTS_ENABLED=true` it needs RabbitMQ (`RABBITMQ_HOST`, `RABBITMQ_PORT`,
+Off by default (`EVENTS_ENABLED=false`), on in both deployments (compose and k3s). Without events the
+service works as described above, with no broker, but step T2 is not available. With `EVENTS_ENABLED=true` it needs RabbitMQ (`RABBITMQ_HOST`, `RABBITMQ_PORT`,
 `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`).
 
 ![CQRS](svg/sd_cqrs_read_model.svg)
