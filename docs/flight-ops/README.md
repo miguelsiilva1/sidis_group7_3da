@@ -29,7 +29,7 @@ the same node, which picks a ready replica and repeats the request on another on
 | Component                                                                                       | What it does                                                                                                                                                                               |
 | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ScheduleFlightUseCase`                                                                         | The scheduling Saga (section 6.1)                                                                                                                                                          |
-| `Fleet` / `HttpFleet` (`fleet`)                                                                 | Port to the other services (C1, C2, C4, C5). Sends the user's token (or, outside a user's request, the replica's service token) and the correlation id; 503 when a service does not answer |
+| `Fleet` / `HttpFleet` (`fleet`)                                                                 | Port to the other services (C1, C2, C4, C5). Sends the service's token and the correlation id; 503 when a service does not answer |
 | `SagaCompensationService` (`flightops/infrastructure/saga`)                                     | Compensations that could not be delivered: stored in the database, retried every 5 s                                                                                                       |
 | `FlightsAcrossReplicas` (`GatheredFlights`)                                                     | Every flight of all replicas: overlapping flights of an aircraft, reports                                                                                                                  |
 | `FlightReplicaHandler`                                                                          | What is copied to the next replica, and how a received copy is applied                                                                                                                     |
@@ -45,8 +45,8 @@ ask over HTTP, are used only when events are off.
 
 ![Domain model](svg/domain-model.svg)
 
-Routes and aircraft are never stored here: they are asked to their owners at each scheduling (C2,
-C1), so the answer is always the owner's. The service keeps its own `IataCode` and
+Routes and aircraft belong to other services: with events on, each replica reads them from a copy kept
+by the events (section 11); without events, it asks their owners at each scheduling (C2, C1). The service keeps its own `IataCode` and
 `RegistrationNumber` instead of sharing them with the other services.
 
 ## 4. Where the data lives
@@ -74,6 +74,9 @@ leaves the replica.
 | C4  | aircraft-maintenance | `PUT /internal/flights/{id}`    | reserve the aircraft (copy SCHEDULED) or free it (copy CANCELED)  |
 | C5  | airports-routes      | `PUT /internal/flights/{id}`    | confirm the route (copy SCHEDULED)                                |
 
+The table shows the contracts over HTTP, used when events are off. With events on, as deployed, they go
+through RabbitMQ (section 11), and so do `slot.reserve` and `slot.release`, step T2 of the SFO Saga.
+
 Each copy carries the flight's version: C4 and C5 are idempotent, so a step can be repeated.
 
 ## 6. Scenarios
@@ -82,14 +85,19 @@ Each copy carries the flight's version: C4 and C5 are idempotent, so a step can 
 
 ![Saga](../svg/sd_schedule_flight_saga.svg)
 
-| Step | Local transaction                                                           | If it fails                                                                            |
-| ---- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| T1   | C2: route exists and is active                                              | 404 / 409, nothing to undo                                                             |
-| T2   | C1: aircraft exists, available and compatible                               | 404 / 409 / 400, nothing to undo                                                       |
-| T3   | No overlapping flight of the aircraft (every replica); flight saved PENDING | 409                                                                                    |
-| T4   | C4: aircraft reserved                                                       | flight CANCELED; 409 / 503                                                             |
-| T5   | C5: route confirmed                                                         | **compensation**: C4 with copy CANCELED frees the aircraft; flight CANCELED; 409 / 503 |
-| T6   | flight SCHEDULED                                                            | 201                                                                                    |
+The diagram shows the Saga of Assignment 1, over HTTP. The table shows the SFO Saga as it runs now
+([report, section 3](../report/03-sfo-saga.md)):
+
+| Step   | Local transaction                                                                                       | If it fails                                                 |
+| ------ | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Before | Route exists and is active; aircraft exists, available and compatible                                   | 404 / 409 / 400, nothing to undo                            |
+| T1     | No overlapping flight or Saga of the aircraft; flight saved PENDING                                     | 409, nothing to undo                                        |
+| T2     | airports-routes reserves the departure slot (`slot.reserve`)                                            | flight CANCELED; 409 / 503                                  |
+| T3     | aircraft-maintenance reserves the aircraft (`flightcopy.record`)                                        | slot released, flight CANCELED; 409 / 503                   |
+| C5     | airports-routes stores the copy of the flight                                                           | aircraft and slot released, flight CANCELED; 409 / 503      |
+| T4     | flight SCHEDULED                                                                                        | retried by the recovery                                     |
+
+With no answer from T2 or T3 (503), the step itself is also undone: its result is unknown.
 
 ### 6.2 A compensation that cannot be delivered
 
@@ -115,24 +123,25 @@ Each copy carries the flight's version: C4 and C5 are idempotent, so a step can 
 ## 9. Security
 
 - Every request needs a JWT issued by Keycloak, validated here without calling it.
-- Access by role (`SecurityConfig`): scheduling a flight requires ATCC; importing flights requires
-  Backoffice Operator.
-- Calls to the other services carry the user's token, so each owner applies its own rules. Outside a
-  user's request (sample flights copied at start-up, retried compensations) they carry the replica's
-  service token (role `SERVICE`).
+- Access by role (`SecurityConfig`): scheduling a flight requires FLIGHT_PLANNER or ATCC; importing
+  flights requires BACKOFFICE_OPERATOR; AUDITOR can only read. Every endpoint is in the
+  [access-control matrix](../security.md).
+- Calls to the other services over HTTP carry the service's own token (role `SERVICE`), never the user's
+  ([ADR 0005](../adr/0005-service-token-or-user-token.md)). Connections use mutual TLS, and RabbitMQ
+  accepts only TLS ([ADR 0006](../adr/0006-mutual-tls.md)).
 - `/internal/replicas/**` (replication between replicas): only the token of flight-ops itself.
 
 ## 10. Known limitations
 
-- **No two-phase commit:** between T4 and T6 the aircraft is reserved for a flight that may still
+- **No two-phase commit:** between T3 and T4 the aircraft is reserved for a flight that may still
   be canceled (a Saga is eventually consistent).
 - **Overlap check across replicas is best effort:** two flights for the same aircraft scheduled at
-  the same time on two replicas, during a partition, could overlap.
+  the same time on two replicas can both pass T1; T3 refuses the second, which is compensated.
 - The rest, as for the whole system: [system documentation, section 13](../README.md#13-known-limitations).
 
 ## 11. Assignment 2: messaging, the Saga over RabbitMQ and CQRS
 
-With `EVENTS_ENABLED=true` (the k3s deployment), `Fleet` is `MessagingFleet` and `FlightsAcrossReplicas` is `ReadModelFlights`; the whole picture is in
+With `EVENTS_ENABLED=true` (both deployments, compose and k3s), `Fleet` is `MessagingFleet` and `FlightsAcrossReplicas` is `ReadModelFlights`; the whole picture is in
 [`../assignment-2.md`](../assignment-2.md).
 
 - **Queries (C1, C2, C3):** the aircraft, aircraft models and routes come from this replica's read
