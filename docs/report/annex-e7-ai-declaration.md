@@ -1,6 +1,6 @@
-# Annex E7 — AI Use Declaration (Draft)
+# Annex E7 — AI Use Declaration
 
-> **Note:** This draft covers Vasco Magolo (sections 1 to 4), Diogo Nogueira and Miguel Silva.
+> **Note:** This declaration covers Vasco Magolo (sections 1 to 4), Diogo Nogueira and Miguel Silva.
 
 ## 1. Tools Used
 
