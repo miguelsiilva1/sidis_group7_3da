@@ -43,3 +43,6 @@ deploy/pki/out/
 deploy/compose/.run/
 # Copies of the messages taken from the dead-letter queues by deploy/dead-letters.py
 deploy/.dead-letters/
+
+# The PDF of the report, generated from docs/report
+report-pdf/
