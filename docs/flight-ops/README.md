@@ -34,6 +34,12 @@ the same node, which picks a ready replica and repeats the request on another on
 | `FlightsAcrossReplicas` (`GatheredFlights`)                                                     | Every flight of all replicas: overlapping flights of an aircraft, reports                                                                                                                  |
 | `FlightReplicaHandler`                                                                          | What is copied to the next replica, and how a received copy is applied                                                                                                                     |
 | `PeerForwardingAdvice`, `PeerClient`, `ReplicaGatherer`, `Replicator`, `ReplicaSync` (`common`) | Forwarding and replication shared by every service                                                                                                                                         |
+| `SagaStateService`, `SagaRecoveryService` (`flightops/infrastructure/saga`) | State of each SFO Saga in the PostgreSQL shared by the replicas; a Saga stopped for 30 s is resumed or compensated by any of them (Assignment 3) |
+| `MessagingSlotReservation`, `MessagingFleet` (`fleet/infrastructure/messaging`) | Steps T2 and T3, C5 and their compensations over RabbitMQ; routes and aircraft from the read model |
+| `AirportsRoutesResilience`, `StaleDataHeaderFilter` (`fleet/infrastructure/resilience`) | Retry, timeout, circuit breaker and bulkhead of the calls to airports-routes; what is answered with the circuit open |
+
+The diagram shows the service as it runs now, with events on. `HttpFleet` and `GatheredFlights`, which
+ask over HTTP, are used only when events are off.
 
 ## 3. Domain model
 

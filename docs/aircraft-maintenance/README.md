@@ -36,6 +36,13 @@ checked by `ArchitectureTest`. What the distribution added:
 | `AircraftAcrossReplicas`, `MaintenanceRecordsAcrossReplicas`, `FlightCopiesAcrossReplicas`      | Every record of all replicas, for listings, reports and checks                     |
 | `*ReplicaHandler` (`*/infrastructure/replication`)                                              | What is copied to other replicas, and how a received copy is applied               |
 | `PeerForwardingAdvice`, `PeerClient`, `ReplicaGatherer`, `Replicator`, `ReplicaSync` (`common`) | Forwarding and replication shared by every service                                 |
+| `JdbcAircraftEventStore` (`aircrafts/infrastructure/eventstore`) | The events and snapshots of each aircraft, in the PostgreSQL shared by the replicas ([ADR 0009](../adr/0009-aircraft-event-sourcing.md), Assignment 3) |
+| `AircraftTableProjection`, `AircraftEventPublication` | From the event store: the aircraft table of each replica, and the `aircraft.*` messages |
+| `FlightCopyCommandHandler`, `RecordFlightCopyUseCase` | C4 over RabbitMQ: step T3 of the SFO Saga and its compensation ([ADR 0010](../adr/0010-aircraft-reservation-t3.md)) |
+| `MaintenanceWindowRecorder` | Planned maintenance as events of the aircraft, so that T3 sees it |
+
+The diagram shows the service as it runs now, with events on. The `Gathered*` classes, which ask the
+peers over HTTP, are used only when events are off.
 
 ## 3. Domain model
 
