@@ -11,8 +11,10 @@ The sequence and the state machine are in [section 2](02-architecture.md).
 | **T1** | `flight-ops` | Compensable | Save `ScheduledFlight` in `PENDING` (own transaction, visible immediately) + record `saga_instance` in shared PostgreSQL (`sagas`) | Mark flight `CANCELED` (own transaction) |
 | **T2** | `airports-routes` | Compensable | Verify route active, both airports certified for aircraft model, reserve departure slot (`slot.reserve` via AMQP) | Release slot (`slot.release`, idempotent) |
 | **T3** | `aircraft-maintenance` | Compensable | Reserve aircraft instance (`flightcopy.record` via AMQP) on the aircraft's stream in the shared `aircraft_event` store, enforcing 37 min turnaround, maintenance windows and **R1** max 4/day UTC ([ADR 0010](../adr/0010-aircraft-reservation-t3.md)) | Send `CANCELED` copy (version + 1, idempotent) |
-| **C5** | `airports-routes` | Compensable | Record flight copy for read model / popularity (A2 compatibility) | No extra state to undo (only T3/T2/T1 are compensated) |
+| **C5** | `airports-routes` | **Pivot** | Confirm that the route still exists and is active, and record the flight copy for the read model / popularity of A2 (`flightcopy.record` via AMQP) | None: once accepted, the Saga only goes forward. Refused or unanswered: T3, T2 and T1 are undone |
 | **T4** | `flight-ops` | Retriable | Mark `ScheduledFlight` as `SCHEDULED` (own transaction) + mark `saga_instance` `COMPLETED` | — |
+
+**Pivot:** C5 is the last step that can be refused, so it decides the Saga. Before it is accepted, every step can be undone; after it, only T4 is left, which is local and repeated until it succeeds. If the orchestrator stops between C5 and T4, the recovery sends C5 again (the stored copy answers the same, without a new check) and completes T4.
 
 **Order justification:** T1 creates the semantic lock (`PENDING`) first so concurrent requests immediately see an in-flight operation for the same aircraft. T2 runs before T3 because route/airport certification and hourly slot capacity are cheaper local checks in `airports-routes` and avoid reserving a scarce aircraft when no departure slot exists. T4 executes last as a local retriable update once all external reservations succeed.
 
