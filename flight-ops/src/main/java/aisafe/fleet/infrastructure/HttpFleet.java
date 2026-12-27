@@ -16,6 +16,7 @@ import aisafe.shared.infrastructure.security.ServiceTokens;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -33,7 +34,8 @@ import java.util.Optional;
 /**
  * {@link Fleet} over HTTP: communicates with aircraft-maintenance and airports-routes.
  * Calls with this service's own token (Client Credentials) and the correlation ID, and maps HTTP
- * error status codes to domain exceptions.
+ * error status codes to domain exceptions. With {@code aisafe.grpc.routes.enabled=true}, routes (C2) are
+ * asked over gRPC instead ({@link RouteQueries}).
  */
 @Component
 @ConditionalOnProperty(name = "aisafe.events.enabled", havingValue = "false", matchIfMissing = true)
@@ -47,6 +49,8 @@ public class HttpFleet implements Fleet {
     private final RestClient routesClient;
     private final ServiceTokens serviceTokens;
     private final AirportsRoutesResilience resilience;
+    /** Contract C2 over gRPC; null while it is off, and C2 goes over HTTP. */
+    private final RouteQueries grpcRoutes;
 
     @Autowired
     public HttpFleet(@Value("${aisafe.services.aircraft-maintenance.url:http://localhost:8081}") String aircraftUrl,
@@ -54,7 +58,7 @@ public class HttpFleet implements Fleet {
                      @Value("${aisafe.services.connect-timeout-ms:1000}") long connectTimeoutMs,
                      @Value("${aisafe.services.read-timeout-ms:10000}") long readTimeoutMs,
                      ServiceTokens serviceTokens, InternalHttp http,
-                     AirportsRoutesResilience resilience) {
+                     AirportsRoutesResilience resilience, ObjectProvider<RouteQueries> grpcRoutes) {
         JdkClientHttpRequestFactory requestFactory =
                 http.requestFactory(Duration.ofMillis(connectTimeoutMs), Duration.ofMillis(readTimeoutMs));
 
@@ -62,11 +66,12 @@ public class HttpFleet implements Fleet {
         this.routesClient = RestClient.builder().baseUrl(routesUrl).requestFactory(requestFactory).build();
         this.serviceTokens = serviceTokens;
         this.resilience = resilience;
+        this.grpcRoutes = grpcRoutes == null ? null : grpcRoutes.getIfAvailable();
     }
 
     public HttpFleet(String aircraftUrl, String routesUrl, long connectTimeoutMs, long readTimeoutMs,
                      ServiceTokens serviceTokens, InternalHttp http) {
-        this(aircraftUrl, routesUrl, connectTimeoutMs, readTimeoutMs, serviceTokens, http, null);
+        this(aircraftUrl, routesUrl, connectTimeoutMs, readTimeoutMs, serviceTokens, http, null, null);
     }
 
     @Override
@@ -122,6 +127,9 @@ public class HttpFleet implements Fleet {
     }
 
     private Optional<RouteInfo> findRouteOnce(String origin, String destination) {
+        if (grpcRoutes != null) {
+            return grpcRoutes.find(origin, destination);
+        }
         try {
             return Optional.ofNullable(routesClient.get()
                     .uri("/internal/routes/{origin}/{destination}", origin, destination)

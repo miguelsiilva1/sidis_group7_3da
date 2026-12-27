@@ -8,6 +8,8 @@ import aisafe.fleet.domain.FlightCopy;
 import aisafe.fleet.domain.RouteConflictException;
 import aisafe.fleet.domain.RouteInfo;
 import aisafe.fleet.domain.RouteNotFoundException;
+import aisafe.fleet.infrastructure.RouteQueries;
+import aisafe.fleet.infrastructure.resilience.AirportsRoutesResilience;
 import aisafe.shared.infrastructure.messaging.CommandBus;
 import aisafe.shared.infrastructure.messaging.CommandReply;
 import aisafe.shared.infrastructure.messaging.CommandUnavailableException;
@@ -127,5 +129,28 @@ class MessagingFleetTest {
         assertThrows(RouteNotFoundException.class, () -> fleet.sendFlightToRoutes(copy));
         assertThrows(RouteConflictException.class, () -> fleet.sendFlightToRoutes(copy));
         assertThrows(FleetUnavailableException.class, () -> fleet.sendFlightToRoutes(copy));
+    }
+
+    @Test
+    void ensureWithGrpcARouteNotInTheCopyIsAskedThereAndNotOverTheBroker() {
+        RouteQueries grpc = mock(RouteQueries.class);
+        RouteInfo route = new RouteInfo("LIS", "OPO", "ACTIVE", 55, 100, 300.0, 274.03);
+        when(store.find(anyString(), anyString())).thenReturn(Optional.empty());
+        when(grpc.find("LIS", "OPO")).thenReturn(Optional.of(route));
+
+        assertEquals(route, new MessagingFleet(store, commands, json, null, grpc).findRoute("lis", "opo").orElseThrow());
+        verifyNoInteractions(commands);
+    }
+
+    @Test
+    void ensureGrpcFailuresAreRetriedThreeTimesByTheResilienceOfAirportsRoutes() {
+        RouteQueries grpc = mock(RouteQueries.class);
+        when(store.find(anyString(), anyString())).thenReturn(Optional.empty());
+        when(grpc.find("LIS", "OPO")).thenThrow(new FleetUnavailableException("down"));
+        MessagingFleet withGrpc = new MessagingFleet(store, commands, json,
+                new AirportsRoutesResilience(3, 5, 2.0, 0.0, 50.0f, 17, 17, 30, 950, 10, 50), grpc);
+
+        assertThrows(FleetUnavailableException.class, () -> withGrpc.findRoute("LIS", "OPO"));
+        verify(grpc, times(3)).find("LIS", "OPO");
     }
 }

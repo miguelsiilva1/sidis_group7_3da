@@ -17,6 +17,11 @@
 			<groupId>aisafe</groupId>
 			<artifactId>common</artifactId>
 		</dependency>
+		<!-- Contract C2 over gRPC (Assignment 3, group of 4 students) -->
+		<dependency>
+			<groupId>aisafe</groupId>
+			<artifactId>grpc-contracts</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-webmvc</artifactId>
@@ -148,6 +153,18 @@
 					<artifactId>evo-inflector</artifactId>
 				</exclusion>
 			</exclusions>
+		</dependency>
+		<dependency>
+			<groupId>io.grpc</groupId>
+			<artifactId>grpc-inprocess</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!-- The messages as JSON, in the contract of pacts/grpc -->
+		<dependency>
+			<groupId>com.google.protobuf</groupId>
+			<artifactId>protobuf-java-util</artifactId>
+			<version>${protoc.version}</version>
+			<scope>test</scope>
 		</dependency>
 		<dependency>
 			<groupId>com.tngtech.archunit</groupId>

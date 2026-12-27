@@ -9,6 +9,7 @@ import aisafe.fleet.domain.FlightCopy;
 import aisafe.fleet.domain.RouteConflictException;
 import aisafe.fleet.domain.RouteInfo;
 import aisafe.fleet.domain.RouteNotFoundException;
+import aisafe.fleet.infrastructure.RouteQueries;
 import aisafe.fleet.infrastructure.resilience.AirportsRoutesResilience;
 import aisafe.shared.infrastructure.messaging.CommandBus;
 import aisafe.shared.infrastructure.messaging.CommandReply;
@@ -16,6 +17,7 @@ import aisafe.shared.infrastructure.messaging.CommandUnavailableException;
 import aisafe.shared.infrastructure.readmodel.ReadModelStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -34,7 +36,8 @@ import java.util.Optional;
  *   routes, kept by the events of their owners ({@link FleetProjections}). Local, so scheduling
  *   usually does not wait for the other services, and the answer may be a few moments behind. What
  *   the copy does not have (yet) is asked to the owner over the broker, so an aircraft created a
- *   moment ago is found at once.</li>
+ *   moment ago is found at once. A route is asked over gRPC with {@code aisafe.grpc.routes.enabled=true}
+ *   ({@link RouteQueries}).</li>
  *   <li><b>Commands</b> (C4, C5, steps of the Saga): sent with {@link CommandBus} to the owner,
  *   which checks them against its own data at that moment and answers. A copy read a moment too
  *   early can never reserve an aircraft that is no longer available: the owner refuses it (409)
@@ -52,18 +55,26 @@ public class MessagingFleet implements Fleet {
     private final CommandBus commands;
     private final ObjectMapper objectMapper;
     private final AirportsRoutesResilience resilience;
+    /** Contract C2 over gRPC; null while it is off, and what the copy does not have is asked over RabbitMQ. */
+    private final RouteQueries grpcRoutes;
 
     @Autowired
     public MessagingFleet(ReadModelStore store, CommandBus commands, ObjectMapper objectMapper,
-                          AirportsRoutesResilience resilience) {
+                          AirportsRoutesResilience resilience, ObjectProvider<RouteQueries> grpcRoutes) {
+        this(store, commands, objectMapper, resilience, grpcRoutes.getIfAvailable());
+    }
+
+    MessagingFleet(ReadModelStore store, CommandBus commands, ObjectMapper objectMapper,
+                   AirportsRoutesResilience resilience, RouteQueries grpcRoutes) {
         this.store = store;
         this.commands = commands;
         this.objectMapper = objectMapper;
         this.resilience = resilience;
+        this.grpcRoutes = grpcRoutes;
     }
 
     public MessagingFleet(ReadModelStore store, CommandBus commands, ObjectMapper objectMapper) {
-        this(store, commands, objectMapper, null);
+        this(store, commands, objectMapper, null, (RouteQueries) null);
     }
 
     @Override
@@ -114,13 +125,10 @@ public class MessagingFleet implements Fleet {
             return local;
         }
         if (resilience == null) {
-            return ask(FleetProjections.AIRPORTS_ROUTES, FleetProjections.ROUTE + ".get", Map.of("origin", o, "destination", d))
-                    .map(body -> objectMapper.treeToValue(body, RouteInfo.class));
+            return askRoute(o, d);
         }
         try {
-            Optional<RouteInfo> remote = resilience.execute(() ->
-                    ask(FleetProjections.AIRPORTS_ROUTES, FleetProjections.ROUTE + ".get", Map.of("origin", o, "destination", d)))
-                    .map(body -> objectMapper.treeToValue(body, RouteInfo.class));
+            Optional<RouteInfo> remote = resilience.execute(() -> askRoute(o, d));
             remote.ifPresent(r -> resilience.cacheRoute(o, d, r));
             return remote;
         } catch (FleetUnavailableException e) {
@@ -132,6 +140,16 @@ public class MessagingFleet implements Fleet {
             }
             throw e;
         }
+    }
+
+    /** Contract C2 at this moment: over gRPC when it is on, else as a query over the broker. */
+    private Optional<RouteInfo> askRoute(String origin, String destination) {
+        if (grpcRoutes != null) {
+            return grpcRoutes.find(origin, destination);
+        }
+        return ask(FleetProjections.AIRPORTS_ROUTES, FleetProjections.ROUTE + ".get",
+                Map.of("origin", origin, "destination", destination))
+                .map(body -> objectMapper.treeToValue(body, RouteInfo.class));
     }
 
     /**
