@@ -1,6 +1,6 @@
 # Annex E7 — AI Use Declaration
 
-> **Note:** This declaration covers Vasco Magolo (sections 1 to 4), Diogo Nogueira and Miguel Silva.
+> **Note:** This declaration covers Vasco Magolo (sections 1 to 4), Diogo Nogueira, Miguel Silva and Rui Marinheiro.
 
 ## 1. Tools Used
 
@@ -138,3 +138,34 @@ Written in Portuguese; shortened and translated here.
   6. The replication routes accepted the token of any service. An automatic security review found it on 24 December.
 - **Lesson:** most of these errors passed the unit tests. Running the complete system, and checking that a test can fail,
   found more than reading the code.
+
+---
+
+## Rui Marinheiro
+
+### Tool Used
+
+- **Claude (Claude Opus 5.6)**, in the Claude app. It read the repository, wrote the code, the tests and the documentation
+  below, and ran the build, the tests and a k3s cluster of its own. I brought its commits into the repository and ran the
+  pipeline.
+
+### Purpose and Affected Parts
+
+| Area | How AI was used | Files affected (examples) | Verification and corrections |
+|---|---|---|---|
+| gRPC for C2 | Choosing the interaction, the contract, the server and the client, the contract tests | `grpc-contracts/`, `GrpcServer`, `GrpcRouteQueries`, `RouteLookup`, `pacts/grpc/`, ADR 0011 | A field number changed on purpose failed the contract test; in the cluster, calls without a certificate or from another service were refused; the first call took more than its 950 ms, and the connections are now opened at the start |
+| Autoscaling | The query replicas, the autoscaler, the load test | `ReplicaRole`, `QueryReplicaFilter`, `deploy/manifests/autoscaling.yaml`, `deploy/autoscaling-test.py`, ADR 0012 | Run in a k3s cluster; a replica that was ready with empty lists, and a route that Envoy refused, were corrected |
+| Pivot of the Saga | Finding and correcting the pivot in the report and in the comments | report sections 2 and 3, `SagaStep.java` | Compared with the compensations in the code |
+| Report | Section 9.7, the two ADRs and the draft of this declaration | `docs/report`, `docs/adr` | `[RUI: what you read and checked yourself]` |
+
+### Most Relevant Prompts
+
+Written in Portuguese; shortened and translated here.
+
+1. "Read the statements carefully, then look at my git and see what is missing."
+2. "Do the HPA and the gRPC, mandatory for 4 members, in a new branch, so that nothing already done breaks."
+3. "Correct this in the report, but be sure that it is really needed", and then "it has to be corrected everywhere".
+
+### Critical Assessment
+
+`[RUI: in your own words, what helped, what went wrong and what you checked yourself]`

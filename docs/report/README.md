@@ -13,7 +13,7 @@ counted). Each one names its authors.
 | 6 | [Resilience table, dead letters, the two failure experiments](06-resilience.md) | Vasco, Diogo |
 | 7 | [Logs, metrics, dashboards, alerts, a complete trace](07-observability.md) | Vasco, Diogo |
 | 8 | [Authentication, access-control matrix, certificates, accountability](08-security.md) | Miguel |
-| 9 | [Kubernetes, CI/CD, contracts, Blue-Green, deprecation plan, SLOs and load test](09-deployment-and-governance.md) | Miguel |
+| 9 | [Kubernetes, CI/CD, contracts, Blue-Green, deprecation plan, SLOs and load test, gRPC and autoscaling](09-deployment-and-governance.md) | Miguel, Rui |
 | 10 | [ISO/IEC 25010 evaluation](10-quality-evaluation.md) | Vasco |
 | 11 | [Known limitations and improvements](11-known-limitations.md) | Diogo |
 
