@@ -48,8 +48,9 @@ jobs:
           path: target/surefire-reports/
           retention-days: 7
 
-  # Consumer-driven contracts (Pact) between flight-ops and airports-routes: flight-ops writes what it expects
-  # to pacts/, and airports-routes proves that it does it, with its real code.
+  # Consumer-driven contracts between flight-ops and airports-routes (Pact, and the Protocol Buffers one in
+  # pacts/grpc): flight-ops writes what it expects to pacts/, and airports-routes proves that it does it, with
+  # its real code.
   contracts:
     runs-on: ubuntu-latest
 
@@ -64,13 +65,13 @@ jobs:
           cache: maven
 
       - name: flight-ops writes the contracts
-        run: ./mvnw -B --no-transfer-progress -pl flight-ops -am test -Dtest='*Pact*' -Dsurefire.failIfNoSpecifiedTests=false
+        run: ./mvnw -B --no-transfer-progress -pl flight-ops -am test -Dtest='*Pact*,*Contract*' -Dsurefire.failIfNoSpecifiedTests=false
 
       - name: The contracts in the repository are the ones just written
         run: git diff --exit-code pacts
 
       - name: airports-routes verifies them
-        run: ./mvnw -B --no-transfer-progress -pl airports-routes -am test -Dtest='*Pact*' -Dsurefire.failIfNoSpecifiedTests=false
+        run: ./mvnw -B --no-transfer-progress -pl airports-routes -am test -Dtest='*Pact*,*Contract*' -Dsurefire.failIfNoSpecifiedTests=false
 
   # The whole system on the runner (deploy/compose): images from the Dockerfile, mutual TLS, Keycloak and
   # RabbitMQ, tested by the TLS checks and by the Postman collections of the three assignments.
@@ -112,6 +113,19 @@ jobs:
 
       - name: Blue-Green deployment of flight-ops, with a rollback
         run: deploy/manifests/failure-test.sh blue-green
+
+      - name: Autoscaling of airports-routes, with a load test
+        run: |
+          deploy/setup.sh autoscaling
+          deploy/autoscaling-test.py
+
+      - name: Evidence of the autoscaling
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoscaling
+          path: target/experiments/
+          if-no-files-found: ignore
 
       - name: State of the cluster
         if: failure()
