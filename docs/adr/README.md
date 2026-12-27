@@ -1,7 +1,7 @@
 # Architecture Decision Records (Assignment 3)
 
 Each record has context, decision, alternatives and consequences. Status `Proposed` means the
-group has not agreed on it yet; `Implemented`, that it is done and tested, and is accepted when the group merges it.
+group has not agreed on it yet.
 
 | # | Decision | Status |
 |---|---|---|
@@ -15,5 +15,5 @@ group has not agreed on it yet; `Implemented`, that it is done and tested, and i
 | [0008](0008-blue-green-flight-ops.md) | Blue-Green of flight-ops with the data copied between the two colours | Accepted |
 | [0009](0009-aircraft-event-sourcing.md) | The aircraft from its event stream: a projection on every replica, no A1 replication | Accepted |
 | [0010](0010-aircraft-reservation-t3.md) | Step T3 on the aircraft's stream: turnaround, R1 and planned maintenance | Accepted |
-| [0011](0011-route-queries-over-grpc.md) | The route queries of flight-ops (C2) over gRPC | Implemented |
-| [0012](0012-autoscaling-of-the-read-side.md) | Autoscaling of query replicas, apart from the ring that holds the data | Implemented |
+| [0011](0011-route-queries-over-grpc.md) | The route queries of flight-ops (C2) over gRPC | Accepted |
+| [0012](0012-autoscaling-of-the-read-side.md) | Autoscaling of query replicas, apart from the ring that holds the data | Accepted |
