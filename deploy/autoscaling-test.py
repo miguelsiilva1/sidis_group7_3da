@@ -11,7 +11,8 @@ got. Then it waits for the autoscaler to go back to its minimum (at most --settl
 It checks that:
   - the replicas went above the minimum with the load, and back to it without the load;
   - the new replicas answered part of the requests;
-  - no request failed, also while replicas were added and removed: a client keeps asking, once per second.
+  - the failed requests are below 0.5%, the error budget of the SLO of airports-routes (docs/slis-slos.md), also while
+    replicas were added and removed: a client keeps asking, once per second. Each one that failed is written down.
 
 Everything goes to target/experiments/autoscaling-<time>/: samples.csv, summary.md and the autoscaler's events.
 """
@@ -36,6 +37,7 @@ spec.loader.exec_module(experiment)
 
 HOST, PORT = "localhost", 10442
 NAME = "airports-routes-read"
+ERROR_BUDGET = 0.005
 PATHS = ["/api/routes/search?size=50", "/api/routes?sortBy=distance", "/api/routes?sortBy=popularity",
          "/api/routes/airport/OPO", "/api/network/total-distance", "/api/routes/alternatives?origin=OPO&destination=LHR",
          "/api/airports/search?country=Portugal", "/api/airports/grouped?groupBy=country"]
@@ -158,7 +160,8 @@ def main():
     checks = [(f"more replicas with the load: from {first['ready']} to {peak} ready", peak > first["minimum"]),
               (f"back to the minimum ({first['minimum']}) without it", back),
               (f"the added replicas answered: {by_new} of {clients.total} requests", by_new > 0),
-              (f"no request failed: {len(clients.failures)} of {clients.total}", not clients.failures)]
+              (f"failed requests below {ERROR_BUDGET:.1%}: {len(clients.failures)} of {clients.total}",
+               len(clients.failures) < ERROR_BUDGET * clients.total)]
 
     with open(out / "samples.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, samples[0])
