@@ -19,5 +19,5 @@ Group **7** (`G = 7`). Student numbers from [TeamMembersAndTasks.md](../TeamMemb
 | WP2 — Observability (Prometheus, Grafana, Loki, Jaeger, Alerts, Instrumentation) | Miguel Silva (k3s stack & alerts) / Vasco Magolo (3-service instrumentation, JSON logs, tracing propagation, trace noise filter) |
 | WP3 — Resilience & Failure Experiments | Vasco Magolo (`AirportsRoutesResilience`, `StaleDataHeaderFilter`, k6 script, k3s re-measurements) / Diogo Nogueira (resilience table of the other interactions, dead letters, failure experiments, k6 execution) |
 | WP4 — Security & Accountability (Q3) | Miguel Silva (Keycloak, mTLS, PKI, RabbitMQ auth) / Vasco Magolo (`flight-ops` v2/v3 route rules) |
-| WP5 — Deployment, CI/CD, Pact Contracts, Blue-Green, API v3 | Miguel Silva (CI/CD, k3s, Pact, Blue-Green) / Vasco Magolo (API v3 / A3, deprecation plan & filter, OpenAPI v3) |
+| WP5 — Deployment, CI/CD, Pact Contracts, Blue-Green, API v3 | Miguel Silva (CI/CD, k3s, Pact, Blue-Green) / Vasco Magolo (API v3 / A3, deprecation plan & filter, OpenAPI v3) / Rui Marinheiro (gRPC for C2, HPA of `airports-routes`, with AI assistance) |
 | Report Assembly, ISO 25010 & E6–E8 | All active group members (Vasco Magolo, Diogo Nogueira, Miguel Silva) |
