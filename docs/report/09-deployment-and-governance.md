@@ -1,6 +1,6 @@
 # 9. Deployment and governance (WP5)
 
-**Author:** Miguel Silva.
+**Authors:** Miguel Silva (9.1 to 9.6), Rui Marinheiro (9.7).
 
 ## 9.1 Kubernetes
 
@@ -97,3 +97,23 @@ The SLOs and the script are Vasco Magolo's, the run is Diogo Nogueira's. Queries
 
 The load was 82 requests a second, with up to 20 users, and only reads. flight-ops also has an SLO of at most 5% of
 compensated Sagas, watched by an alert. The load that breaks the SLOs was not looked for.
+
+## 9.7 gRPC and horizontal autoscaling (group of 4)
+
+**Author:** Rui Marinheiro. The two items the statement adds for a group of 4 students. Made with AI assistance (annex E7).
+
+**gRPC (ADR 0011).** The interaction made again is contract C2: before T1, flight-ops asks airports-routes for a route that
+its own copy does not have. It was the synchronous question left between the two, as the steps of the Saga go through the
+broker.
+
+| Aspect | What was done |
+|---|---|
+| Contract | `route_queries.proto`, in the module `grpc-contracts`, used by the two services |
+| Resilience | the same values as before: 3 attempts, a circuit breaker of 50% over 17 calls, 950 ms as the deadline |
+| Security | mutual TLS and the token of the service; only flight-ops may call |
+| Contract test | flight-ops writes what it expects in `pacts/grpc/`, airports-routes proves it; a field that changes number fails the test |
+
+**Autoscaling (ADR 0012).** The three replicas of airports-routes hold the records, two copies of each, so an autoscaler
+cannot add or remove them freely. What is scaled is a second set, `airports-routes-read`: replicas that only answer
+listings and reports, from a read model kept by the events. The `HorizontalPodAutoscaler` keeps between 1 and 4 of them,
+for 60% of the CPU they request. `deploy/autoscaling-test.py` makes the load and writes the evidence.

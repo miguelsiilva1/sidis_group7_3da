@@ -36,6 +36,17 @@ The maintenance part of aircraft-maintenance was first given to Rui Marinheiro, 
 | RabbitMQ in k3s, Postman of Assignment 2, [`assignment-2.md`](assignment-2.md)                                                | Diogo Nogueira |
 | `flight.*` events and the flight read model in the Postman of Assignment 2                                                     | Miguel Silva   |
 
+### Assignment 3
+
+The full list is in [annex E6](report/annex-e6-contributions.md).
+
+| Part                                                                                          | Owner          |
+| --------------------------------------------------------------------------------------------- | -------------- |
+| flight-ops: SFO Saga and its recovery, resilience, instrumentation, API version 3              | Vasco Magolo   |
+| aircraft-maintenance: Event Sourcing, step T3; dead letters and failure experiments            | Diogo Nogueira |
+| airports-routes: step T2; security, deployment, CI/CD, contracts and Blue-Green                | Miguel Silva   |
+| gRPC for contract C2 and autoscaling of the read side of airports-routes (with AI assistance)  | Rui Marinheiro |
+
 ## 3. What each pull request brought
 
 | PR  | Author         | Merged     | Content                                                                                           |
