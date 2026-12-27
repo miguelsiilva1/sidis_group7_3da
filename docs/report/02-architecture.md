@@ -119,6 +119,7 @@ stateDiagram-v2
     T2_SLOT_RESERVED --> COMPENSATING: T3 rejected or lost
     T3_AIRCRAFT_RESERVED --> COMPLETED: C5 + T4 SCHEDULED
     T3_AIRCRAFT_RESERVED --> COMPENSATING: C5 conflict or error
+    COMPENSATING --> COMPENSATING: T2/T3 compensation failed (retry)
     COMPENSATING --> COMPENSATED: T3, T2, T1 undone
     COMPLETED --> [*]
     COMPENSATED --> [*]
