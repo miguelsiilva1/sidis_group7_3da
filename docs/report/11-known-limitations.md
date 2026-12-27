@@ -1,6 +1,6 @@
 # 11. Known limitations and possible improvements
 
-**Author:** Diogo Nogueira, with the limits written by Miguel Silva and Vasco Magolo in their parts. Each
+**Author:** Diogo Nogueira, with the limits written by Miguel Silva, Vasco Magolo and Rui Marinheiro in their parts. Each
 limit was measured or written down by the group; the section that shows it is in brackets.
 
 ## 11.1 Consistency and the Sagas
@@ -25,6 +25,8 @@ limit was measured or written down by the group; the section that shows it is in
 - **Dead letters are reprocessed by hand**, and an alert on a non-empty dead-letter queue is missing (6.1).
 - **A snapshot holds every reservation of the aircraft**: 207 KB at about 1800, read by every T3.
   *Improvement:* keep in the state only the reservations that have not ended.
+- **A new query replica may stop answering** soon after it starts: it happened once, with 1 failed request of 50,720. The
+  probe takes it out of the entry, but it is not restarted, and the cause was not found (9.7).
 - **A replica's listings lag** a change made on another replica by up to 500 ms.
 
 ## 11.3 Observability, security and deployment

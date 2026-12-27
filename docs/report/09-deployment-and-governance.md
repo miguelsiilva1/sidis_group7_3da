@@ -117,3 +117,18 @@ broker.
 cannot add or remove them freely. What is scaled is a second set, `airports-routes-read`: replicas that only answer
 listings and reports, from a read model kept by the events. The `HorizontalPodAutoscaler` keeps between 1 and 4 of them,
 for 60% of the CPU they request. `deploy/autoscaling-test.py` makes the load and writes the evidence.
+
+Run of the pipeline on 27/12/2026, 16 clients for 240 s
+([evidence](experiments/autoscaling-20261227T155827/summary.md)):
+
+| Check | Result |
+|---|---|
+| Replicas ready with the load | from 1 to 4 |
+| Replicas ready after the load | back to 1 |
+| Requests answered by the added replicas | 12,062 of 50,720 |
+| Failed requests | 1 of 50,720 (a `504`), so the check of no failures **did not pass** |
+
+**Known limitation.** The request failed when the fourth replica became ready. One of the new ones, `airports-routes-read-2`,
+answered 8 requests and then stopped answering; its readiness probe took it out of the entry, and the others did the rest
+of the work. Its process stayed alive, so it was not restarted. The cause was not found, and it did not happen again in a
+test cluster with 18 new replicas under load.
