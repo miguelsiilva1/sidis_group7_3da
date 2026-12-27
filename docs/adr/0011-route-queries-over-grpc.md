@@ -1,6 +1,6 @@
 # 0011 - The route queries of flight-ops (C2) over gRPC
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 A group of 4 students has to implement one internal synchronous interaction again with gRPC, with its Protocol Buffers
