@@ -56,6 +56,12 @@ class ReplicaRouteSecurityTest {
     }
 
     @Test
+    @WithMockUser(username = "service:airports-routes-read-0", roles = "SERVICE")
+    void ensureAQueryReplicaOfThisServiceMayReplicate() throws Exception {
+        assertStatus(404);
+    }
+
+    @Test
     @WithMockUser(username = "service:flight-ops", roles = "SERVICE")
     void ensureAnotherServiceMayNotReplicate() throws Exception {
         assertStatus(403);
