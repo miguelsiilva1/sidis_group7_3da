@@ -167,7 +167,7 @@ Written in Portuguese; shortened and translated here.
 | gRPC for C2 | Choosing the interaction, the contract, the server and the client, the contract tests | `grpc-contracts/`, `GrpcServer`, `GrpcRouteQueries`, `RouteLookup`, `pacts/grpc/`, ADR 0011 | A field number changed on purpose failed the contract test; in the cluster, calls without a certificate or from another service were refused; the first call took more than its 950 ms, and the connections are now opened at the start |
 | Autoscaling | The query replicas, the autoscaler, the load test | `ReplicaRole`, `QueryReplicaFilter`, `deploy/manifests/autoscaling.yaml`, `deploy/autoscaling-test.py`, ADR 0012 | Run in a k3s cluster; a replica that was ready with empty lists, and a route that Envoy refused, were corrected |
 | Pivot of the Saga | Finding and correcting the pivot in the report and in the comments | report sections 2 and 3, `SagaStep.java` | Compared with the compensations in the code |
-| Report | Section 9.7, the two ADRs and the draft of this declaration | `docs/report`, `docs/adr` | I ran the pipeline on GitHub and followed its result: documentation, unit tests, contracts and the end-to-end run passed; the deployment failed in the autoscaling test |
+| Report | Section 9.7, the two ADRs and the draft of this declaration | `docs/report`, `docs/adr` | I ran the pipeline on GitHub and followed its result: the first two runs ended in error in the autoscaling test; the last one, after the correction, passed in every job |
 
 ### Most Relevant Prompts
 
@@ -185,7 +185,8 @@ Written in Portuguese; shortened and translated here.
   break. When the pivot was wrong in the report, I asked for it to be corrected everywhere, not only in one place. The two
   ADRs were accepted after talking with the group.
 - **What went wrong:** the load test had no failures in the AI's own cluster, but in our pipeline 1 request of 50,720 failed,
-  when a new replica came in. The cause was not found (section 9.7). The autoscaler itself worked, from 1 to 4 replicas and
+  when a new replica came in. The cause was not found, but its effect was corrected, and the last run had no failures in
+  89,316 requests (section 9.7). The autoscaler itself worked, from 1 to 4 replicas and
   back to 1.
 - **Lesson:** a test that passes in one environment can fail in another, so the result that counts is the one of our own
   pipeline.
