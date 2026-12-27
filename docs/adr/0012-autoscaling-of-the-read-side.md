@@ -1,6 +1,6 @@
 # 0012 - Horizontal autoscaling of the read side of airports-routes
 
-**Status:** Proposed
+**Status:** Implemented (accepted when the group merges the branch)
 
 ## Context
 A group of 4 students has to autoscale at least one service (Kubernetes HPA), with evidence from a load test. The replicas
