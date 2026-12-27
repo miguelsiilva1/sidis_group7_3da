@@ -46,3 +46,6 @@ deploy/.dead-letters/
 
 # Scripts that generate the PDF of the report (the PDF itself is in docs/report)
 report-pdf/
+
+### Python ###
+__pycache__/

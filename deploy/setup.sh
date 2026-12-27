@@ -13,6 +13,8 @@
 # Several stages can be given: deploy/setup.sh app check
 # Only when asked for, as it needs about 1 GB more of memory:
 #   deploy/setup.sh observability #   Prometheus with the alerts, Grafana, Loki and Jaeger (after app)
+# Only when asked for, as it adds 1 to 4 replicas (about 400 MB each):
+#   deploy/setup.sh autoscaling   #   query replicas of airports-routes, as many as their CPU asks for (HPA; after app)
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 REPO_DIR=$(cd "$DEPLOY_DIR/.." && pwd)
@@ -80,7 +82,7 @@ docker_node() {
       --tmpfs /run --tmpfs /var/run -v "$K3S_CONTAINER:/var/lib/rancher/k3s" \
       -p 127.0.0.1:6443:6443 -p 127.0.0.1:10441-10443:30441-30443 -p 127.0.0.1:10445-10447:30445-30447 \
       -p 127.0.0.1:30810-30812:30810-30812 -p 127.0.0.1:30820-30822:30820-30822 -p 127.0.0.1:30830-30832:30830-30832 \
-      "rancher/k3s:${K3S_VERSION/+/-}" server --node-name "${NODE_NAMES[0]}" --disable servicelb,traefik,metrics-server > /dev/null
+      "rancher/k3s:${K3S_VERSION/+/-}" server --node-name "${NODE_NAMES[0]}" --disable servicelb,traefik > /dev/null
   else
     docker start "$K3S_CONTAINER" > /dev/null
   fi
@@ -407,6 +409,29 @@ stage_app() {
     kube -n aisafe rollout status "statefulset/$svc" --timeout=900s
   done
   kube -n aisafe rollout status daemonset/entry --timeout=300s
+  # The query replicas, when there are any, run the same image as the members
+  if kube -n aisafe get statefulset airports-routes-read < /dev/null > /dev/null 2>&1; then stage_autoscaling; fi
+}
+
+# --- autoscaling ------------------------------------------------------------------------------
+
+stage_autoscaling() {
+  local image policy
+  log "Query replicas of airports-routes and their autoscaler"
+  # k3s brings the metrics-server, which measures the pods. A cluster in a container made before this stage
+  # existed was made without it, and that is only decided when it is made.
+  if ! kube -n kube-system get deployment metrics-server < /dev/null > /dev/null 2>&1; then
+    echo "This cluster has no metrics-server, so nothing can measure the pods. With MACHINES=docker, make the" \
+      "cluster again: deploy/teardown.sh, then deploy/setup.sh (its data is lost)." >&2
+    return 1
+  fi
+  kube -n kube-system rollout status deployment/metrics-server --timeout=300s < /dev/null
+  image=$(kube -n aisafe get statefulset airports-routes -o 'jsonpath={.spec.template.spec.containers[0].image}' < /dev/null)
+  policy=$(kube -n aisafe get statefulset airports-routes -o 'jsonpath={.spec.template.spec.containers[0].imagePullPolicy}' < /dev/null)
+  manifest manifests/autoscaling.yaml -e "s|@IMAGE@|$image|" -e "s|@IMAGE_PULL_POLICY@|$policy|" \
+    -e "s|@SERVICES_CONFIG_HASH@|$(cat "$DEPLOY_DIR/pki/out"/{ca,airports-routes}.crt | hash16)|" | kube apply -f - > /dev/null
+  kube -n aisafe rollout status statefulset/airports-routes-read --timeout=600s < /dev/null
+  kube -n aisafe get hpa airports-routes-read < /dev/null
 }
 
 # --- vigia ------------------------------------------------------------------------------------
@@ -530,7 +555,7 @@ stages=("$@")
 [ "${#stages[@]}" -gt 0 ] || stages=(machines cluster app vigia check)
 for stage in "${stages[@]}"; do
   case $stage in
-    machines | cluster | app | vigia | check | observability) "stage_$stage" ;;
-    *) echo "Unknown stage: $stage (machines, cluster, app, vigia, check, observability)" >&2; exit 1 ;;
+    machines | cluster | app | vigia | check | observability | autoscaling) "stage_$stage" ;;
+    *) echo "Unknown stage: $stage (machines, cluster, app, vigia, check, observability, autoscaling)" >&2; exit 1 ;;
   esac
 done

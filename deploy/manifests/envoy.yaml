@@ -150,6 +150,28 @@ static_resources:
                             direct_response: { status: 404 }
                           - match: { prefix: "/h2-console" }
                             direct_response: { status: 404 }
+                          # The listings and reports, answered from the read models: also by the query replicas that the
+                          # autoscaler adds (autoscaling.yaml). What is read by its key, and may be read right after being
+                          # written, stays with the members of the ring.
+                          - match:
+                              safe_regex: { regex: '/api/routes(/|/search|/alternatives|/compatible|/export|/airport/[^/]+)?' }
+                              headers: [{ name: ":method", string_match: { exact: GET } }]
+                            route: &airports_routes_queries
+                              cluster: airports-routes-queries
+                              timeout: 60s
+                              retry_policy:
+                                retry_on: connect-failure,refused-stream,reset,gateway-error
+                                num_retries: 2
+                                per_try_timeout: 5s
+                                retry_host_predicate:
+                                  - name: envoy.retry_host_predicates.previous_hosts
+                                    typed_config:
+                                      "@type": type.googleapis.com/envoy.extensions.retry.host.previous_hosts.v3.PreviousHostsPredicate
+                                host_selection_retry_max_attempts: 3
+                          - match:
+                              safe_regex: { regex: '/api/(airports/(search|grouped|[^/]+/routes|statistics/.+)|network/.+)' }
+                              headers: [{ name: ":method", string_match: { exact: GET } }]
+                            route: *airports_routes_queries
                           - match: { prefix: "/", headers: [{ name: ":method", string_match: { exact: GET } }] }
                             route:
                               cluster: airports-routes
@@ -499,6 +521,36 @@ static_resources:
         endpoints:
           - lb_endpoints:
               - endpoint: { address: { socket_address: { address: airports-routes.aisafe.svc.cluster.local, port_value: 8082 } } }
+      # Only replicas that say they are ready get requests: one that stops answering is left out
+      # after ~2 s, without waiting for k3s to notice that its VM is gone.
+      health_checks:
+        - timeout: 0.5s
+          interval: 1s
+          unhealthy_threshold: 2
+          healthy_threshold: 1
+          http_health_check: { path: /readyz }
+      # Never send requests to replicas known to be down, even when most of them are.
+      common_lb_config: { healthy_panic_threshold: { value: 0 } }
+    # The replicas of airports-routes that answer queries: the members, and the query replicas while there are
+    # any (without them, their name has no address and this is the same as the cluster above).
+    - name: airports-routes-queries
+      # Mutual TLS: the entry shows its certificate, and checks that of the service.
+      transport_socket: *airports_routes_tls
+      # Every replica, from the service with their stable names, looked up every second.
+      cluster_type:
+        name: envoy.cluster.dns
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.clusters.dns.v3.DnsCluster
+          dns_refresh_rate: 1s
+          respect_dns_ttl: false
+      connect_timeout: 0.5s
+      lb_policy: ROUND_ROBIN
+      load_assignment:
+        cluster_name: airports-routes-queries
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: airports-routes.aisafe.svc.cluster.local, port_value: 8082 } } }
+              - endpoint: { address: { socket_address: { address: airports-routes-read.aisafe.svc.cluster.local, port_value: 8082 } } }
       # Only replicas that say they are ready get requests: one that stops answering is left out
       # after ~2 s, without waiting for k3s to notice that its VM is gone.
       health_checks:

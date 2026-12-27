@@ -230,6 +230,24 @@ steps with continuous requests and counts the ones that fail (`NEW_IMAGE` gives 
 It needs about 1.2 GB more of memory while Green exists. On one computer with 8 GB for Docker, do not run it together with
 the observability tools: there the node ran out of memory, and killed the entry.
 
+## Autoscaling of airports-routes
+
+`deploy/setup.sh autoscaling`, after `app`, adds the query replicas of airports-routes (`airports-routes-read-0`...) and the
+HorizontalPodAutoscaler that keeps 1 to 4 of them, from their CPU ([ADR 0012](../docs/adr/0012-autoscaling-of-the-read-side.md)).
+Each one needs about 400 MB of memory, so on one computer do not run it together with the observability tools or a
+Blue-Green deployment, unless Docker has 12 GB or more.
+
+```bash
+CONFIG=deploy/config.laptop.sh deploy/setup.sh autoscaling
+deploy/autoscaling-test.py          # about 10 minutes; the evidence goes to target/experiments/autoscaling-<time>/
+```
+
+It needs the metrics-server that k3s brings. A cluster in a container made before this stage existed does not have it:
+make it again (`deploy/teardown.sh`, then `deploy/setup.sh`).
+
+To see it: `docker exec aisafe-k3s kubectl -n aisafe get hpa,pods -w`. To take it out:
+`docker exec aisafe-k3s kubectl -n aisafe delete hpa,statefulset,service airports-routes-read`.
+
 ## Observability
 
 `deploy/setup.sh observability` adds Prometheus with the alerts, Grafana, Loki and Jaeger, in the namespace
