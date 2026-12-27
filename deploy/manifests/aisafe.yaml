@@ -345,6 +345,7 @@ spec:
           imagePullPolicy: "@IMAGE_PULL_POLICY@"
           ports:
             - containerPort: 8082
+            - { name: grpc, containerPort: 9082 }
           envFrom:
             - configMapRef: { name: aisafe }
           env:
@@ -395,6 +396,9 @@ spec:
             # aircraft-maintenance (contracts C1 and C3), through the entry of this VM (below)
             - name: AIRCRAFT_MAINTENANCE_URL
               value: https://aircraft-maintenance-local
+            # The routes over gRPC (contract C2), on port 9082, for flight-ops
+            - name: GRPC_ENABLED
+              value: "true"
           volumeMounts:
             - name: data
               mountPath: /data
@@ -487,6 +491,21 @@ spec:
     - name: https
       port: 443
       targetPort: 10081
+---
+# The gRPC port of airports-routes (contract C2). Only the replicas that are ready have their address here:
+# flight-ops connects to each one, without going through the entry.
+apiVersion: v1
+kind: Service
+metadata:
+  name: airports-routes-grpc
+  namespace: aisafe
+spec:
+  clusterIP: None
+  selector:
+    app: airports-routes
+  ports:
+    - name: grpc
+      port: 9082
 ---
 # airports-routes for the services' internal use: the entry of the same VM, which picks a
 # ready replica and repeats the request on another one if it fails.
@@ -677,6 +696,14 @@ spec:
             # airports-routes (contracts C2 and C5), through the entry of this VM (below)
             - name: AIRPORTS_ROUTES_URL
               value: https://airports-routes-local
+            # The routes over gRPC (contract C2), straight to the replicas that are ready. Their certificate
+            # has the name of airports-routes, not the one of this Service.
+            - name: GRPC_ENABLED
+              value: "true"
+            - name: AIRPORTS_ROUTES_GRPC_TARGET
+              value: dns:///airports-routes-grpc.aisafe.svc.cluster.local:9082
+            - name: AIRPORTS_ROUTES_GRPC_AUTHORITY
+              value: airports-routes.aisafe.svc.cluster.local
           volumeMounts:
             - name: data
               mountPath: /data

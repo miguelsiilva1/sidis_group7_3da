@@ -77,6 +77,8 @@ x-airports-routes-environment: &airports-routes-environment
   SLOT_STORE_URL: jdbc:postgresql://postgres-airports-routes:5432/departure_slots?sslmode=verify-full&sslrootcert=/tls/ca.crt
   SLOT_STORE_USERNAME: airports-routes
   SLOT_STORE_PASSWORD: ${POSTGRES_AIRPORTS_ROUTES_PASSWORD:?run up.sh}
+  # The routes over gRPC (contract C2), for flight-ops: port 9082
+  GRPC_ENABLED: "true"
   PEERS: >-
     https://airports-routes-0.airports-routes.aisafe.svc.cluster.local:8082,
     https://airports-routes-1.airports-routes.aisafe.svc.cluster.local:8082,
@@ -102,6 +104,10 @@ x-flight-ops-environment: &flight-ops-environment
   SAGA_STORE_URL: jdbc:postgresql://postgres-flight-ops:5432/sagas?sslmode=verify-full&sslrootcert=/tls/ca.crt
   SAGA_STORE_USERNAME: flight-ops
   SAGA_STORE_PASSWORD: ${POSTGRES_FLIGHT_OPS_PASSWORD:?run up.sh}
+  # The routes over gRPC (contract C2): a name that the three replicas of airports-routes have
+  GRPC_ENABLED: "true"
+  AIRPORTS_ROUTES_GRPC_TARGET: dns:///airports-routes-grpc.aisafe.svc.cluster.local:9082
+  AIRPORTS_ROUTES_GRPC_AUTHORITY: airports-routes.aisafe.svc.cluster.local
   PEERS: >-
     https://flight-ops-0.flight-ops.aisafe.svc.cluster.local:8083,
     https://flight-ops-1.flight-ops.aisafe.svc.cluster.local:8083,
@@ -124,15 +130,15 @@ services:
   airports-routes-0:
     <<: *airports-routes
     environment: { <<: *airports-routes-environment, NODE_ID: airports-routes-0 }
-    networks: { aisafe: { aliases: [airports-routes-0.airports-routes.aisafe.svc.cluster.local] } }
+    networks: { aisafe: { aliases: [airports-routes-0.airports-routes.aisafe.svc.cluster.local, airports-routes-grpc.aisafe.svc.cluster.local] } }
   airports-routes-1:
     <<: *airports-routes
     environment: { <<: *airports-routes-environment, NODE_ID: airports-routes-1 }
-    networks: { aisafe: { aliases: [airports-routes-1.airports-routes.aisafe.svc.cluster.local] } }
+    networks: { aisafe: { aliases: [airports-routes-1.airports-routes.aisafe.svc.cluster.local, airports-routes-grpc.aisafe.svc.cluster.local] } }
   airports-routes-2:
     <<: *airports-routes
     environment: { <<: *airports-routes-environment, NODE_ID: airports-routes-2 }
-    networks: { aisafe: { aliases: [airports-routes-2.airports-routes.aisafe.svc.cluster.local] } }
+    networks: { aisafe: { aliases: [airports-routes-2.airports-routes.aisafe.svc.cluster.local, airports-routes-grpc.aisafe.svc.cluster.local] } }
 
   flight-ops-0:
     <<: *flight-ops
