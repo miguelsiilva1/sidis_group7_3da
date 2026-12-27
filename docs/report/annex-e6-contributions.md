@@ -2,7 +2,7 @@
 
 Group **7** (`G = 7`). Student numbers from [TeamMembersAndTasks.md](../TeamMembersAndTasks.md). Commit counts below reflect `git log --format="%an <%ae>" | sort | uniq -c` on `sidis/a3-flight-ops-p3` (based on `sidis/a3-integration`) on 27 December 2026; some authors appear under two Git display names or emails. Note that commit counts reflect commit habits rather than effort or scope.
 
-> **Pending sign-off:** the split `33% / 34% / 33% / 0%` (Vasco / Diogo / Miguel / Rui) is agreed; the signature of Diogo Nogueira is still missing.
+> **Pending sign-off:** the percentages with four members are still to be agreed and signed by all.
 
 | Student Number | Name | Primary Ownership (A1–A3) | Work Packages / Artifacts | Commits in Git History | Contribution % | Signature / Date |
 |---|---|---|---|---|---|---|
@@ -20,4 +20,4 @@ Group **7** (`G = 7`). Student numbers from [TeamMembersAndTasks.md](../TeamMemb
 | WP3 — Resilience & Failure Experiments | Vasco Magolo (`AirportsRoutesResilience`, `StaleDataHeaderFilter`, k6 script, k3s re-measurements) / Diogo Nogueira (resilience table of the other interactions, dead letters, failure experiments, k6 execution) |
 | WP4 — Security & Accountability (Q3) | Miguel Silva (Keycloak, mTLS, PKI, RabbitMQ auth) / Vasco Magolo (`flight-ops` v2/v3 route rules) |
 | WP5 — Deployment, CI/CD, Pact Contracts, Blue-Green, API v3 | Miguel Silva (CI/CD, k3s, Pact, Blue-Green) / Vasco Magolo (API v3 / A3, deprecation plan & filter, OpenAPI v3) / Rui Marinheiro (gRPC for C2, HPA of `airports-routes`, with AI assistance) |
-| Report Assembly, ISO 25010 & E6–E8 | All active group members (Vasco Magolo, Diogo Nogueira, Miguel Silva) |
+| Report Assembly, ISO 25010 & E6–E8 | All group members |

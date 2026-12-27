@@ -137,7 +137,7 @@ The three runs of the pipeline on that day:
 |---|---|---|---|
 | CI #56 | `efd6161`, the one above | 1 of 50,720 (0.002%) | one, `airports-routes-read-2` |
 | CI #57 | `2b70f34`, before the correction below | 5 of 36,960 (0.014%) | none |
-| CI #58 | `304213b`, with the correction and the new limit | 0 of 89,316 | none |
+| CI #58 ([evidence](experiments/autoscaling-20261227T181820/summary.md)) | `304213b`, with the correction and the new limit | 0 of 89,316 | none |
 
 All three are within the error budget. The first two ended in error, as the test still asked for no failures.
 

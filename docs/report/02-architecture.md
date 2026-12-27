@@ -22,8 +22,11 @@ flowchart TB
     Client["REST Clients (Postman / Newman / k6)"] --> Envoy["Envoy Entry (TLS)"]
     Envoy --> AM["aircraft-maintenance (3 replicas, mTLS)"]
     Envoy --> AR["airports-routes (3 replicas, mTLS)"]
+    Envoy -->|"listings, reports"| ARQ["airports-routes-read (1 to 4 query replicas, HPA)"]
     Envoy --> FO["flight-ops (3 replicas, Blue-Green, mTLS)"]
+    FO -->|"C2: gRPC, mTLS"| AR
     FO --> MQ["RabbitMQ Quorum Cluster (TLS)"]
+    MQ -->|"events"| ARQ
     AR --> MQ
     AM --> MQ
     FO --> PGF["PostgreSQL: sagas (shared)"]
@@ -148,6 +151,7 @@ flowchart TB
                 AR["airports-routes-0..2"]
                 FO["flight-ops-0..2 (blue), flight-ops-green-3..5 during Blue-Green"]
             end
+            ARQ["StatefulSet airports-routes-read: 1 to 4 query replicas (HPA)"]
             PGM[("StatefulSet postgres-aircraft-maintenance: event store, 1 Gi PVC")]
             PGA[("StatefulSet postgres-airports-routes: departure slots, 1 Gi PVC")]
             PGF[("StatefulSet postgres-flight-ops: Saga state, 1 Gi PVC")]
@@ -163,7 +167,9 @@ flowchart TB
         end
     end
 
-    Entry --> AM & AR & FO
+    Entry --> AM & AR & FO & ARQ
+    FO -->|"gRPC :9082"| AR
+    MQ --> ARQ
     AM --> PGM
     AR --> PGA
     FO --> PGF

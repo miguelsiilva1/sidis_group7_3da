@@ -72,6 +72,7 @@ The system is made of three services and a shared library, one Maven module each
 | `airports-routes`      | airports, certifications, routes, route history                    | 8082 | aircraft-maintenance (C1, C3)                           |
 | `flight-ops`           | scheduled flights (Saga), utilization reports                      | 8083 | airports-routes (C2, C5), aircraft-maintenance (C1, C4) |
 | `common`               | library: forwarding, replication, token validation, tracing, audit | -    | -                                                       |
+| `grpc-contracts`       | library: the Protocol Buffers contract of the route queries (C2)   | -    | -                                                       |
 
 Requests flow through the cluster like this:
 
@@ -163,6 +164,7 @@ Optional, after `deploy/setup.sh`:
 
 ```bash
 deploy/setup.sh observability      # Prometheus, Grafana, Loki and Jaeger (about 1 GB more of memory)
+deploy/setup.sh autoscaling        # query replicas of airports-routes and their autoscaler (about 400 MB each, 1 to 4)
 deploy/blue-green.sh start IMAGE   # a new version of flight-ops beside the old one; then switch, rollback or finish
 ```
 
