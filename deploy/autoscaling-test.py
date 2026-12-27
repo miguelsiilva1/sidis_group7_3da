@@ -14,7 +14,8 @@ It checks that:
   - the failed requests are below 0.5%, the error budget of the SLO of airports-routes (docs/slis-slos.md), also while
     replicas were added and removed: a client keeps asking, once per second. Each one that failed is written down.
 
-Everything goes to target/experiments/autoscaling-<time>/: samples.csv, summary.md and the autoscaler's events.
+Everything goes to target/experiments/autoscaling-<time>/: samples.csv, summary.md and the autoscaler's events. A query
+replica that was ready and stops being so during the load leaves what its threads were doing in <replica>-threads.txt.
 """
 import argparse
 import collections
@@ -57,6 +58,29 @@ def autoscaler():
             "target": hpa["spec"]["metrics"][0]["resource"]["target"]["averageUtilization"],
             "wanted": hpa["status"].get("desiredReplicas", 0), "ready": pods["status"].get("readyReplicas", 0),
             "cpu": cpu}
+
+
+class StuckReplicas:
+    """Asks the query replicas that stopped being ready for a thread dump, once each, before they are restarted."""
+
+    def __init__(self, out):
+        self.out, self.was_ready, self.dumped = out, set(), []
+
+    def look(self):
+        for pod in json.loads(experiment.kube("get", "pods", "-l", f"app={NAME}", "-o", "json"))["items"]:
+            name = pod["metadata"]["name"]
+            container = (pod["status"].get("containerStatuses") or [{}])[0]
+            if container.get("ready"):
+                self.was_ready.add(name)
+            elif name in self.was_ready and name not in self.dumped and "deletionTimestamp" not in pod["metadata"]:
+                self.dumped.append(name)
+                try:
+                    experiment.kube("exec", name, "--", "sh", "-c", "kill -QUIT 1")
+                    time.sleep(2)
+                    log = experiment.kube("logs", name, "--since=30s")
+                    (self.out / f"{name}-threads.txt").write_text(log[max(log.find("Full thread dump"), 0):], encoding="utf-8")
+                except Exception as e:  # the test goes on without it
+                    print(f"      no thread dump of {name}: {e}", flush=True)
 
 
 class Clients:
@@ -114,6 +138,7 @@ def main():
     out = ROOT / "target" / "experiments" / f"autoscaling-{time.strftime('%Y%m%dT%H%M%S')}"
     out.mkdir(parents=True)
     samples, timeline = [], []
+    stuck = StuckReplicas(out)
     begin = last = time.monotonic()
     done, no_load = threading.Event(), threading.Event()
     threading.Thread(target=clients.run, args=(done, 1), daemon=True).start()
@@ -137,6 +162,8 @@ def main():
                             "p95_ms": percentile([ms for _, ms in window], 0.95),
                             "failed": sum(1 for status, _ in window if status != 200)})
             last = now
+            if phase == "load":
+                stuck.look()
             for key, what in (("wanted", "the autoscaler wants"), ("ready", "ready:")):
                 if samples[-1][key] != before[key]:
                     note(f"{what} {samples[-1][key]} query replicas (before: {before[key]}; CPU {state['cpu']}% of the request)")
@@ -183,6 +210,8 @@ def main():
                          f"{sum(s['requests_per_s'] for s in of) / len(of):.1f} | {p95} ms | {sum(s['failed'] for s in of)} |")
     lines += ["", "| Replica | Requests answered |", "|---|---:|"]
     lines += [f"| {node or '(none: refused or failed)'} | {n} |" for node, n in sorted(clients.nodes.items())]
+    if stuck.dumped:
+        lines += ["", f"Stopped being ready during the load: {', '.join(stuck.dumped)}"]
     if clients.failures:
         lines += ["", "Failed requests (the first 20):", ""] + [f"- {' '.join(map(str, f))}" for f in clients.failures[:20]]
     (out / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

@@ -26,7 +26,7 @@ limit was measured or written down by the group; the section that shows it is in
 - **A snapshot holds every reservation of the aircraft**: 207 KB at about 1800, read by every T3.
   *Improvement:* keep in the state only the reservations that have not ended.
 - **A new query replica may stop answering** soon after it starts: it happened once, with 1 failed request of 50,720. The
-  probe takes it out of the entry, but it is not restarted, and the cause was not found (9.7).
+  probe takes it out of the entry and it is started again in about a minute, but the cause was not found (9.7).
 - **A replica's listings lag** a change made on another replica by up to 500 ms.
 
 ## 11.3 Observability, security and deployment

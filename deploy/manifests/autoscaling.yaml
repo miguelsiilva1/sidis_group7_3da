@@ -93,6 +93,11 @@ spec:
               valueFrom: { secretKeyRef: { name: keycloak-realm, key: airports-routes } }
             - name: DB_URL
               value: jdbc:h2:mem:airports-routes;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+            # A replica whose database stops answering is started again. The members of the ring are not (their
+            # liveness is the application only), but this database is in memory and the replica's own: a new one
+            # is as good.
+            - name: MANAGEMENT_ENDPOINT_HEALTH_GROUP_LIVENESS_INCLUDE
+              value: livenessState,db
             - name: AISAFE_AUDIT_FILE
               value: /data/audit.log
             - name: EVENTS_ENABLED
@@ -126,7 +131,7 @@ spec:
             httpGet: { path: /actuator/health/liveness, port: 9090 }
             periodSeconds: 10
             timeoutSeconds: 5
-            failureThreshold: 10
+            failureThreshold: 4
           lifecycle:
             preStop:
               sleep: { seconds: 5 }

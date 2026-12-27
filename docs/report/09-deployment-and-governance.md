@@ -133,5 +133,9 @@ SLO of airports-routes (9.6), and writes down each request that fails; here it w
 
 **Known limitation.** The request failed when the fourth replica became ready. One of the new ones, `airports-routes-read-2`,
 answered 8 requests and then stopped answering; its readiness probe took it out of the entry, and the others did the rest
-of the work. Its process stayed alive, so it was not restarted. The cause was not found, and it did not happen again in a
-test cluster with 18 new replicas under load.
+of the work. Its liveness still answered while its readiness, which asks its database, did not. The cause was not found:
+it did not happen again in more than 30 starts of a replica under load.
+
+Its effect was corrected. The liveness of a query replica now includes its own database, which is in memory, so one that
+stops answering is started again, in about a minute. This was tested by blocking the database of a replica on purpose. The
+load test also keeps the threads of a replica that stops being ready, to find the cause if it happens again.

@@ -31,6 +31,8 @@ removing one would take away one of the two copies.
 - airports-routes has 4 to 7 replicas, and 1 to 4 more read models that receive every event.
 - A new replica takes the time of a JVM to start. The members answer meanwhile, and the entry sends nothing to a
   replica that is not ready.
+- The liveness of a query replica includes its database, unlike that of the members: the database is in memory and only its
+  own, so starting it again loses nothing and cures one that stopped answering.
 - The queue of a query replica is deleted by RabbitMQ 10 minutes after it goes (`x-expires`), or it would keep every event.
 - Writes do not scale with this. They are limited by the ring and by the shared PostgreSQL (ADR 0007).
 - On one computer the replicas share the same processors: the test shows that they come, answer and go, not that the
