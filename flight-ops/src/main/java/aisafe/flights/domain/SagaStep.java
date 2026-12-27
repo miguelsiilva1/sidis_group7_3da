@@ -5,7 +5,8 @@ package aisafe.flights.domain;
  * <ul>
  *   <li>T1 (compensable): create flight operation in PENDING state (flight-ops)</li>
  *   <li>T2 (compensable): check route &amp; airport certifications and reserve departure slot (airports-routes)</li>
- *   <li>T3 (compensable/pivot): reserve aircraft with 37 min turnaround, maintenance check and R1 daily limit (aircraft-maintenance)</li>
+ *   <li>T3 (compensable): reserve aircraft with 37 min turnaround, maintenance check and R1 daily limit (aircraft-maintenance)</li>
+ *   <li>C5 (pivot): confirm the route and record the flight copy (airports-routes); it has no state of its own here</li>
  *   <li>T4 (retriable): mark flight operation as SCHEDULED (flight-ops)</li>
  * </ul>
  */

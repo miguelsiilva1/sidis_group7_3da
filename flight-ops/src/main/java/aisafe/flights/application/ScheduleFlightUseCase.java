@@ -279,7 +279,8 @@ public class ScheduleFlightUseCase {
             throw e;
         }
 
-        // Notify airports-routes with flight copy (C5, kept for Assignment 2 read model / popularity).
+        // C5 (pivot): airports-routes confirms the route and records the flight copy (Assignment 2 read
+        // model / popularity). The last step that can be refused: once accepted, the Saga only goes forward.
         try {
             fleet.sendFlightToRoutes(copy);
         } catch (FleetConflictException e) {
