@@ -131,7 +131,17 @@ Run of the pipeline on 27/12/2026, 16 clients for 240 s
 The test asked for no failures at all, so this run ended in error. It now asks for less than 0.5%, the error budget of the
 SLO of airports-routes (9.6), and writes down each request that fails; here it was 0.002%.
 
-**Known limitation.** The request failed when the fourth replica became ready. One of the new ones, `airports-routes-read-2`,
+The three runs of the pipeline on that day:
+
+| Run | Version | Failed requests | Replica that stopped answering |
+|---|---|---|---|
+| CI #56 | `efd6161`, the one above | 1 of 50,720 (0.002%) | one, `airports-routes-read-2` |
+| CI #57 | `2b70f34`, before the correction below | 5 of 36,960 (0.014%) | none |
+| CI #58 | `304213b`, with the correction and the new limit | 0 of 89,316 | none |
+
+All three are within the error budget. The first two ended in error, as the test still asked for no failures.
+
+**Known limitation.** In CI #56 the request failed when the fourth replica became ready. One of the new ones, `airports-routes-read-2`,
 answered 8 requests and then stopped answering; its readiness probe took it out of the entry, and the others did the rest
 of the work. Its liveness still answered while its readiness, which asks its database, did not. The cause was not found:
 it did not happen again in more than 30 starts of a replica under load.
