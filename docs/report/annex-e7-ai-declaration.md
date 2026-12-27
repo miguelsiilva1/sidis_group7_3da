@@ -33,7 +33,7 @@
   4. Initial Postman collection and k6 script referenced a non-existent aircraft (`CS-TPA`) and undefined environment variables (`{{flight_ops}}`).
   5. Initial report overstated single-replica lock protection as preventing all concurrent overlapping flights across replicas.
   6. Earlier turn moved all tables to PostgreSQL before being corrected back to ADR 0007 (`SharedDatabase` only).
-- **Verification rule followed:** every code change was validated with Maven unit tests and inspected directly; unexecuted live tests (k6, Grafana/Jaeger captures, R1 in Diogo's T3) are explicitly marked `[TO DO]` rather than fabricated.
+- **Verification rule followed:** every code change was validated with Maven unit tests and inspected directly; live k3s measurements (k6 load test, Jaeger v2 trace-volume re-measurement, and T1 overlap-lookup scaling) and the R1/duplicate-message runs were executed and recorded from real outputs rather than fabricated.
 
 ---
 

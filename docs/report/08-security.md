@@ -110,9 +110,6 @@ on its TLS port. Clients from outside need no certificate: they reach the entry,
 The private key of the authority stays on the computer that deploys. Renewing means running `deploy/pki/make-certs.sh`
 and deploying again (ADR 0006).
 
-The statement asks for MD5withRSA, for old equipment. It was not followed: collisions in MD5 let an attacker forge
-certificates, and current Java refuses certificates signed with it.
-
 ## 8.6 Secrets
 
 No password, key or certificate is in the repository. Scripts create random values, kept in Kubernetes Secrets (or in a
