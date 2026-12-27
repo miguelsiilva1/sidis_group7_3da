@@ -5,7 +5,8 @@
 ## 9.1 Kubernetes
 
 The whole system is installed from scratch with `deploy/setup.sh`, on one node (k3s in Docker) or on three virtual
-machines. Each service has three replicas, a ConfigMap, Secrets, liveness and readiness probes, and requests and limits.
+machines. Each service has three replicas, a ConfigMap, Secrets, liveness and readiness probes, requests of CPU and memory,
+and a memory limit.
 
 | Decision | Reason |
 |---|---|
