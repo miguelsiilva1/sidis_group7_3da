@@ -63,7 +63,8 @@ public class CommandDispatcher {
         this.nodeId = nodeId;
     }
 
-    @RabbitListener(queues = "#{@commandQueue.name}")
+    /** Not started on a query replica (ReplicaRole): the commands change data, which it does not hold. */
+    @RabbitListener(queues = "#{@commandQueue.name}", autoStartup = "#{!@replicaRole.query}")
     public Message onCommand(Message message) {
         long start = System.currentTimeMillis();
         MessageProperties properties = message.getMessageProperties();

@@ -9,7 +9,8 @@ import java.util.regex.Pattern;
 /**
  * An access rule for an internal route that one service only may call, as {@code onlyFrom} is for a
  * command: the role SERVICE is not enough, the token must be that service's own (Client Credentials,
- * {@code service:<name>}; an HMAC token of one of its replicas is {@code service:<name>-<n>}).
+ * {@code service:<name>}; an HMAC token of one of its replicas is {@code service:<name>-<n>}, or
+ * {@code service:<name>-read-<n>} of a query replica).
  */
 public final class ServiceAccess {
 
@@ -17,7 +18,7 @@ public final class ServiceAccess {
     }
 
     public static <T> AuthorizationManager<T> only(String service) {
-        Pattern name = Pattern.compile("service:" + Pattern.quote(service) + "(-\\d+)?");
+        Pattern name = Pattern.compile("service:" + Pattern.quote(service) + "(-read)?(-\\d+)?");
         return (authentication, context) -> {
             Authentication caller = authentication.get();
             boolean allowed = caller != null && caller.isAuthenticated()
