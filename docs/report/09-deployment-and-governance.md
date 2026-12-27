@@ -100,7 +100,7 @@ compensated Sagas, watched by an alert. The load that breaks the SLOs was not lo
 
 ## 9.7 gRPC and horizontal autoscaling (group of 4)
 
-**Author:** Rui Marinheiro. The two items the statement adds for a group of 4 students. Made with AI assistance (annex E7).
+**Author:** Rui Marinheiro. The two items the statement adds for a group of 4 students.
 
 **gRPC (ADR 0011).** The interaction made again is contract C2: before T1, flight-ops asks airports-routes for a route that
 its own copy does not have. It was the synchronous question left between the two, as the steps of the Saga go through the
