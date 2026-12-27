@@ -1,0 +1,49 @@
+// Contract C2 over gRPC: what flight-ops asks airports-routes about a route when it schedules a flight.
+//
+// Rules to change this file without breaking a replica that still runs the previous version:
+//   - never change the number or the type of a field, nor reuse the number of a removed one (reserve it);
+//   - new fields get new numbers and are "optional", so that "not given" is not taken for zero;
+//   - what cannot follow these rules is a new package (aisafe.routes.v2), served next to this one.
+syntax = "proto3";
+
+package aisafe.routes.v1;
+
+option java_package = "aisafe.grpc.routes.v1";
+option java_multiple_files = true;
+
+service RouteQueries {
+  // The route between two airports, whichever replica of airports-routes holds it.
+  //   NOT_FOUND          no replica has this route
+  //   INVALID_ARGUMENT   a code that is not an IATA code
+  //   UNAUTHENTICATED    without a valid token
+  //   PERMISSION_DENIED  the token is not the one of flight-ops
+  //   UNAVAILABLE        the token could not be checked now; it can be tried again
+  rpc GetRoute(GetRouteRequest) returns (Route);
+}
+
+message GetRouteRequest {
+  string origin_iata_code = 1;
+  string destination_iata_code = 2;
+}
+
+message Route {
+  string origin_iata_code = 1;
+  string destination_iata_code = 2;
+  RouteStatus status = 3;
+  // In minutes
+  optional int32 estimated_flight_time = 4;
+  // In seats
+  optional int32 minimum_capacity = 5;
+  // In km
+  optional double minimum_range = 6;
+  // In km, already calculated from the coordinates of the two airports
+  optional double distance_km = 7;
+}
+
+enum RouteStatus {
+  // A status this version does not know: the caller must not take it as active
+  ROUTE_STATUS_UNSPECIFIED = 0;
+  ROUTE_STATUS_ACTIVE = 1;
+  ROUTE_STATUS_INACTIVE = 2;
+  ROUTE_STATUS_SUSPENDED = 3;
+}
