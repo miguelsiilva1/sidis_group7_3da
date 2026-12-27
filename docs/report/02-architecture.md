@@ -178,4 +178,4 @@ flowchart TB
 Each pod of the services has a ConfigMap (the common settings), Secrets (certificates `tls-...`, the
 client secret from `keycloak-realm`, the passwords from `aisafe-rabbitmq` and `aisafe-postgres`, made
 by `setup.sh` and never stored in Git), liveness, readiness and startup probes on the management port
-9090, and requests and limits of CPU and memory.
+9090, requests of CPU and memory, and a memory limit.

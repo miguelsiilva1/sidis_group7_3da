@@ -1,6 +1,6 @@
 # Annex E6 — Individual Contribution Statement
 
-Group **7** (`G = 7`). Student numbers from [TeamMembersAndTasks.md](../TeamMembersAndTasks.md). Commit counts below reflect `git log --format="%an <%ae>" | sort | uniq -c` on `sidis/a3-flight-ops-p3` (based on `sidis/a3-integration`) on 27 December 2026; some authors appear under two Git display names or emails (A1–A2 history also includes 42 commits by Pedro Guilherme). Note that commit counts reflect commit habits rather than effort or scope.
+Group **7** (`G = 7`). Student numbers from [TeamMembersAndTasks.md](../TeamMembersAndTasks.md). Commit counts below reflect `git log --format="%an <%ae>" | sort | uniq -c` on `sidis/a3-flight-ops-p3` (based on `sidis/a3-integration`) on 27 December 2026; some authors appear under two Git display names or emails. Note that commit counts reflect commit habits rather than effort or scope.
 
 > **Pending sign-off:** proposed split `33% / 34% / 33% / 0%` (Vasco / Diogo / Miguel / Rui) awaits confirmation from Miguel Silva and individual signatures from the remaining active members before the final PDF is generated and tagged.
 
