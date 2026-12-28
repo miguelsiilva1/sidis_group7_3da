@@ -42,9 +42,10 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PKI = ROOT / "deploy" / "pki" / "out"
-ENTRY = "https://localhost:10443"
-AIRCRAFT_VIP = "https://localhost:10441"
-KEYCLOAK = "https://localhost:10445"
+# The addresses of one node; on three machines, the virtual IPs (deploy/README.md)
+ENTRY = os.environ.get("FLIGHT_OPS_URL", "https://localhost:10443")
+AIRCRAFT_VIP = os.environ.get("AIRCRAFT_MAINTENANCE_URL", "https://localhost:10441")
+KEYCLOAK = os.environ.get("LOGIN_URL", "https://localhost:10445")
 AIRCRAFT = ["CS-TKA", "CS-TKC"]
 PROJECT = "aisafe-a3"
 
@@ -85,11 +86,12 @@ def run(*command):
     return subprocess.run(command, capture_output=True, text=True, check=True).stdout
 
 
-K3S_CONTAINER = "aisafe-k3s"
+# kubectl on the cluster of CONFIG, in a container or on the nodes (deploy/lib.sh)
+KUBE, LIB = 'source "$0"; kube -n aisafe "$@" < /dev/null', str(ROOT / "deploy" / "lib.sh")
 
 
 def kube(*args):
-    return run("docker", "exec", K3S_CONTAINER, "kubectl", "-n", "aisafe", *args)
+    return run("bash", "-c", KUBE, LIB, *args)
 
 
 CLUSTER_EXPERIMENTS = {
@@ -206,7 +208,7 @@ def main():
     parser.add_argument("--fault-at", type=int, default=20)
     parser.add_argument("--restore-at", type=int, default=50)
     parser.add_argument("--workers", type=int, default=4)
-    parser.add_argument("--k3s", action="store_true", help="against the k3s cluster of one node, not compose")
+    parser.add_argument("--k3s", action="store_true", help="against the k3s cluster of CONFIG, not compose")
     args = parser.parse_args()
     global CLUSTER
     CLUSTER = args.k3s
@@ -370,8 +372,8 @@ def write(out, args, experiment, sagas, reads, timeline, start, flights, decisio
     if CLUSTER:
         containers = [p.removeprefix("pod/") for p in kube("get", "pods", "-o", "name").split()]
         def logs_of(name):
-            return subprocess.run(["docker", "exec", K3S_CONTAINER, "kubectl", "-n", "aisafe", "logs", "--since-time",
-                                   since, name], capture_output=True, text=True)
+            return subprocess.run(["bash", "-c", KUBE, LIB, "logs", "--since-time", since, name],
+                                  capture_output=True, text=True)
     else:
         containers = [c for c in run("docker", "ps", "-a", "--format", "{{.Names}}").split() if c.startswith(PROJECT)]
         def logs_of(name):
@@ -391,7 +393,7 @@ def write(out, args, experiment, sagas, reads, timeline, start, flights, decisio
 
     lines = [f"# {experiment['title']}", "",
              f"Run of `deploy/compose/experiment.py {args.experiment}{' --k3s' if CLUSTER else ''}` on {iso(start)[:10]}, "
-             f"{'on the k3s cluster of one node' if CLUSTER else 'in compose'}: "
+             f"{'on the k3s cluster' if CLUSTER else 'in compose'}: "
              f"{args.workers} clients sending SFO Sagas without pause for {args.duration} s, each for its own "
              f"aircraft ({', '.join(AIRCRAFT)}) and day, and one read of {AIRCRAFT[0]} per second.", "",
              "**Hypothesis.** " + experiment["hypothesis"], "",

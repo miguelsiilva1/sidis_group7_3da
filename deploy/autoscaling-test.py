@@ -36,7 +36,9 @@ spec = importlib.util.spec_from_file_location("experiment", ROOT / "deploy" / "c
 experiment = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(experiment)
 
-HOST, PORT = "localhost", 10442
+# One node: localhost:10442; on three machines, the virtual IP of airports-routes, port 443
+HOST = os.environ.get("AIRPORTS_ROUTES_HOST", "localhost")
+PORT = int(os.environ.get("AIRPORTS_ROUTES_PORT", "10442"))
 NAME = "airports-routes-read"
 ERROR_BUDGET = 0.005
 PATHS = ["/api/routes/search?size=50", "/api/routes?sortBy=distance", "/api/routes?sortBy=popularity",

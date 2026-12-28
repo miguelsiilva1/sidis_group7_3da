@@ -23,7 +23,20 @@ Measured on one node, from an empty machine:
 | Postman collections (24/12/2026, on the runner) | 442 of 442 assertions |
 | Requests while replicas are stopped | 0 failed of 8163 |
 
-The installation on three machines has not been repeated since Keycloak and mutual TLS were added.
+Repeated on 28/12/2026 on three virtual machines (Proxmox, 4 GB each), with the same images:
+
+| Check | Result on three machines |
+|---|---|
+| TLS checks and Postman collections | 20 of 20, 442 of 442 assertions |
+| One replica of each service, then one broker, killed | normal in 22 to 24 s; 2 bad answers of 4814 (one 409, one late read) |
+| Blue-Green with a rollback | 0 failed of 4578 |
+| Autoscaling ([evidence](experiments/autoscaling-20261228T122018/summary.md)) | 1 to 4 replicas and back; 0 failed of 78,036 |
+| F2 and a participant stopped ([F2](experiments/database-k3s-20261228T122742/summary.md), [participant](experiments/participant-k3s-20261228T122940/summary.md)) | 393 and 757 Sagas, none left halfway |
+| One node powered off | aircraft-maintenance kept answering; routes and new flights got 503 until the node was back, because the PostgreSQL of airports-routes was on it (11.2) |
+
+The three machines share one mechanical disk, too slow for three etcd members while images are unpacked: k3s kept
+restarting. The run was made with the disks of the machines not waiting for each write to be confirmed (`cache=unsafe`),
+and the cluster still took about 10 minutes to recover from the lost node. A real cluster needs an SSD per node.
 
 ## 9.2 CI/CD pipeline
 
