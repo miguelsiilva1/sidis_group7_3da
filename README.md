@@ -2,6 +2,10 @@
 
 A distributed RESTful backend for aviation safety management - aircraft, airports, flight routes, maintenance records and scheduled flights - split into services that run replicated on a k3s cluster.
 
+Project of SIDIS (Distributed Systems), ISEP, 2026/2027, class 3DA, group 7: Diogo Nogueira (1241692), Vasco Magolo (1231562),
+Miguel Silva (1241131) and Rui Marinheiro (1241034). **Report of Assignment 3:
+[PDF](docs/report/SISDIS-P3-G07-report.pdf)**.
+
 ## About
 
 AISafe is designed to manage the operational data of an airline organisation. It provides a structured API that any frontend (web or mobile) can consume to:
@@ -12,7 +16,15 @@ AISafe is designed to manage the operational data of an airline organisation. It
 - Schedule and record **maintenance** operations with templates, parts inventory, and technician notes
 - **Schedule flights**, assigning an available aircraft to a route
 
-The system is distributed (SIDIS): the original monolith is split into **three services**, each running as **three replicas** with their own database. A replica that does not hold the requested data asks its peers (peer-to-peer forwarding and aggregation), every write is copied to other replicas (eventual consistency), and the system keeps answering with a replica or a whole machine down.
+The system is distributed (SIDIS): the original monolith is split into **three services**, each running as **three replicas** with their own database. A replica that does not hold the requested data asks its peers (peer-to-peer forwarding and aggregation), writes reach the other replicas a moment later (eventual consistency), and the system keeps answering with a replica down. When a whole machine is lost, what depends on a PostgreSQL that was on it waits until that database is back ([limits](docs/report/11-known-limitations.md)).
+
+It was built in three assignments, each on top of the one before:
+
+| Assignment | What it brought | Documentation |
+| ---------- | --------------- | ------------- |
+| 1 | The monolith split into services, three replicas of each, forwarding and replication between them, k3s on three machines | [`docs/README.md`](docs/README.md) |
+| 2 | RabbitMQ between the services (events and commands), CQRS, a database per instance | [`docs/assignment-2.md`](docs/assignment-2.md) |
+| 3 | Sagas, Event Sourcing, resilience, observability, OAuth2 and mutual TLS, CI/CD, Blue-Green, gRPC, autoscaling | [`docs/report/`](docs/report/README.md) |
 
 The system is built around **role-based access control** with eight roles:
 
@@ -31,7 +43,8 @@ All endpoints are authenticated via **JWT** (issued by Keycloak, checked by each
 
 ## Assignment 3
 
-What Assignment 3 added. The technical report, one file per section, starts at [`docs/report/README.md`](docs/report/README.md).
+What Assignment 3 added. The technical report is one [PDF](docs/report/SISDIS-P3-G07-report.pdf), made from one file per
+section ([`docs/report/`](docs/report/README.md)).
 
 | Topic | What exists | Where |
 | ----- | ----------- | ----- |
@@ -40,8 +53,24 @@ What Assignment 3 added. The technical report, one file per section, starts at [
 | Resilience | Timeout, retry, circuit breaker, bulkhead and fallback; two failure experiments | [section 6](docs/report/06-resilience.md) |
 | Observability | Prometheus, Grafana, Loki and Jaeger, with three alerts and one trace per Saga | [section 7](docs/report/07-observability.md) |
 | Security | Keycloak (OAuth2), service tokens, mutual TLS, access-control matrix | [section 8](docs/report/08-security.md) |
-| Deployment | CI/CD, Pact contracts, Blue-Green with rollback, API v3 with v2 deprecated | [section 9](docs/report/09-deployment-and-governance.md) |
-| Decisions | Ten ADRs | [`docs/adr/`](docs/adr/README.md) |
+| Deployment | CI/CD, Pact contracts, Blue-Green with rollback, API v3 with v2 deprecated, SLOs and load test | [section 9](docs/report/09-deployment-and-governance.md) |
+| Group of 4 | The route queries of flight-ops (C2) over gRPC; autoscaling (HPA) of query replicas of airports-routes | [section 9.7](docs/report/09-deployment-and-governance.md) |
+| Quality and limits | Evaluation with ISO/IEC 25010; what is known not to be good enough | [section 10](docs/report/10-quality-evaluation.md), [section 11](docs/report/11-known-limitations.md) |
+| Decisions | Twelve ADRs | [`docs/adr/`](docs/adr/README.md) |
+| Who did what, and use of AI | Contributions signed by the four; AI use declaration | [E6](docs/report/annex-e6-contributions.md), [E7](docs/report/annex-e7-ai-declaration.md) |
+
+Values of group 7: turnaround of 37 min, snapshot every 5 events, 3 attempts, circuit breaker of 50% over 17 calls, timeout of
+950 ms; variants R1, A3, F2, D1 and Q3 ([section 1](docs/report/01-parameters-and-variants.md)).
+
+Measured on 28/12/2026 on the three machines ([section 9.1](docs/report/09-deployment-and-governance.md)):
+
+| Check | Result |
+| ----- | ------ |
+| TLS checks, Postman collections | 20 of 20, 442 of 442 assertions |
+| Blue-Green with a rollback, under load | 0 failed of 4578 requests |
+| Autoscaling under load | 1 to 4 replicas and back, 0 failed of 78,036 requests |
+| Replicas and a broker killed, under load | 2 bad answers of 4814, normal again in 22 to 24 s |
+| Database of aircraft-maintenance off; one of its replicas killed | 393 and 757 Sagas, none left halfway |
 
 ## Tech Stack
 
@@ -51,10 +80,11 @@ What Assignment 3 added. The technical report, one file per section, starts at [
 | Framework      | Spring Boot 4                                                    |
 | Persistence    | Spring Data JPA + Hibernate + H2 (one file per replica) + Flyway; one PostgreSQL per service for what its replicas share |
 | Security       | Spring Security + JWT (Keycloak), HTTPS at the entry, mutual TLS between services, audit trail |
-| Messaging      | RabbitMQ over TLS (events and the commands of the Saga)          |
+| Messaging      | RabbitMQ over TLS (events and the commands of the Saga); gRPC for the route queries (C2) |
 | Resilience     | Resilience4j                                                     |
 | Observability  | Prometheus, Grafana, Loki, Fluent Bit, Jaeger (OpenTelemetry)    |
-| Contract tests | Pact                                                             |
+| Contract tests | Pact; the Protocol Buffers contract of C2                        |
+| CI/CD          | GitHub Actions, images in the GitHub registry                    |
 | API style      | REST + HATEOAS (Spring HATEOAS)                                  |
 | API docs       | SpringDoc OpenAPI (Swagger UI)                                   |
 | Validation     | Jakarta Validation + Hibernate Validator                         |
@@ -64,15 +94,19 @@ What Assignment 3 added. The technical report, one file per section, starts at [
 
 ## Architecture
 
-The system is made of three services and a shared library, one Maven module each:
+The system is made of three services and two shared libraries, one Maven module each:
 
-| Module                 | Owns                                                               | Port | Calls                                                   |
+| Module                 | Owns                                                               | Port | Depends on                                              |
 | ---------------------- | ------------------------------------------------------------------ | ---- | ------------------------------------------------------- |
 | `aircraft-maintenance` | aircraft, aircraft models, maintenance records, templates, parts   | 8081 | -                                                       |
 | `airports-routes`      | airports, certifications, routes, route history                    | 8082 | aircraft-maintenance (C1, C3)                           |
-| `flight-ops`           | scheduled flights (Saga), utilization reports                      | 8083 | airports-routes (C2, C5), aircraft-maintenance (C1, C4) |
+| `flight-ops`           | scheduled flights (Saga), utilization reports                      | 8083 | airports-routes (C2, T2, C5), aircraft-maintenance (C1, T3) |
 | `common`               | library: forwarding, replication, token validation, tracing, audit | -    | -                                                       |
 | `grpc-contracts`       | library: the Protocol Buffers contract of the route queries (C2)   | -    | -                                                       |
+
+Between services almost everything goes through RabbitMQ: the data of another service (C1, C3) comes as events and is kept in a
+local copy, and the steps of the Saga (T2, T3, C5) are commands with an answer. A route that flight-ops does not have yet
+(C2) is asked over gRPC.
 
 Requests flow through the cluster like this:
 
@@ -90,8 +124,8 @@ Requests flow through the cluster like this:
      replica -0  ◀── peer to peer ──▶ replica -1 ◀── peer to peer ──▶ replica -2
      own database                 own database                own database
 
-  flight-ops ──C2, C5──▶ airports-routes ──C1, C3──▶ aircraft-maintenance
-      └───────────────────────C1, C4──────────────────────────▲
+  flight-ops ◀── events, commands of the Saga (RabbitMQ) ──▶ airports-routes, aircraft-maintenance
+      └───────── C2: a route it does not have (gRPC) ──────▶ airports-routes
 ```
 
 Inside each service, requests flow through three layers within each bounded context:
@@ -125,12 +159,12 @@ Each bounded context follows this same three-layer structure. Distribution conce
 
 ```
 aircraft-maintenance/src/main/java/aisafe/
-├── aircrafts/           # Aircraft, AircraftModel, RegistrationNumber; C1 and C3
+├── aircrafts/           # Aircraft (event store), AircraftModel, RegistrationNumber; step T3
 ├── maintenance/         # MaintenanceRecord, MaintenanceTemplate, MaintenancePart
 └── flightcopies/        # copies of the flights of flight-ops (C4)
 airports-routes/src/main/java/aisafe/
 ├── airports/            # Airport, Runway, IataCode, certifications
-├── routes/              # Route, RouteHistory; C2
+├── routes/              # Route, RouteHistory, departure slots (step T2); C2 over gRPC
 ├── flightcopies/        # copies of the flights of flight-ops (C5)
 └── fleet/               # client of aircraft-maintenance (C1, C3)
 flight-ops/src/main/java/aisafe/
@@ -285,16 +319,21 @@ In each module, JUnit tests are organised to mirror the same three-layer structu
 └── architecture/        # ArchitectureTest: layering rules (ArchUnit)
 ```
 
-To run all tests:
+To run all tests (1462; those that need PostgreSQL are skipped when Docker is not running):
 
 ```bash
 ./mvnw test
 ```
 
+The pipeline ([`ci.yml`](.github/workflows/ci.yml)) runs them at every pull request, with the contract tests, the whole system in Docker
+Compose, and a k3s cluster made on the runner, with a Blue-Green rollback and the autoscaling test.
+
 End to end, against the cluster (`deploy/test.sh` runs the TLS checks and every Postman collection):
 
 - **Postman** ([`docs/postman/`](docs/postman/README.md)): local access, forwarding between replicas, aggregation, catalogs, calls between services, roles, failures.
 - **Failure test** (`deploy/manifests/failure-test.sh`): requests without pause while replicas and VMs fail, counting the requests that failed.
+- **Autoscaling** (`deploy/autoscaling-test.py`): load on the listings of airports-routes, until the autoscaler adds replicas and takes them out again.
+- **Failure experiments of the Saga** (`deploy/compose/experiment.py`): the database of aircraft-maintenance off, or one of its replicas killed, in the middle of Sagas.
 - **Demo dashboard** (`deploy/dashboard/dashboard.sh`): a live map of the machines, replicas and requests, to see forwarding, retries and failures as they happen ([deploy/README.md](deploy/README.md#watching-it-live-demo-dashboard)).
 
 ## Team Tooling
@@ -315,7 +354,11 @@ Use the `-l` flag to preview which files would be converted without actually gen
 
 ## Documentation
 
-- Technical report of Assignment 3: [`docs/report/README.md`](docs/report/README.md).
+- Technical report of Assignment 3: [PDF](docs/report/SISDIS-P3-G07-report.pdf), [sections](docs/report/README.md) and [evidence of the runs](docs/report/experiments/).
+- Decisions (ADRs): [`docs/adr/`](docs/adr/README.md).
+- Security and access-control matrix: [`docs/security.md`](docs/security.md). Observability: [`docs/observability.md`](docs/observability.md). SLIs and SLOs: [`docs/slis-slos.md`](docs/slis-slos.md).
+- API: OpenAPI in [`docs/openapi/`](docs/openapi/), [deprecation of version 2](docs/api-deprecation-plan.md), Postman in [`docs/postman/`](docs/postman/README.md).
+- Assignment 2: [`docs/assignment-2.md`](docs/assignment-2.md).
 - Distributed system (SIDIS): [`docs/README.md`](docs/README.md), with one folder per service ([aircraft-maintenance](docs/aircraft-maintenance/README.md), [airports-routes](docs/airports-routes/README.md), [flight-ops](docs/flight-ops/README.md)).
 - Use cases, contracts and global artifacts of the distributed system (as in the monolith's documentation): [`docs/system-documentation/`](docs/system-documentation/README.md): every user story with its SSD and SD, the contracts C1-C5, glossary and FURPS+.
 - Team and tasks: [`docs/TeamMembersAndTasks.md`](docs/TeamMembersAndTasks.md).
