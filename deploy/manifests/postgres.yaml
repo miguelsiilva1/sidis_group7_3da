@@ -1,0 +1,218 @@
+# What the replicas of a service share (Assignment 3): one small PostgreSQL per service, used by its
+# replicas and by nobody else. Everything else stays in each replica's own H2 (aisafe.yaml).
+#
+#   postgres-aircraft-maintenance:5432   aircraft_events   the aircraft event store (WP1 c)
+#   postgres-airports-routes:5432        departure_slots   the departure slots of step T2 (ADR 0002)
+#   postgres-flight-ops:5432             sagas             the state of the SFO Sagas (WP1 a)
+#
+# Inside the cluster only, with TLS: each has a certificate of the group's CA (Secret tls-postgres-...),
+# which the services check (sslmode=verify-full). Their structure is made by the services themselves (Flyway). Applied by
+# deploy/setup.sh before the services; the passwords (Secret aisafe-postgres) are made by setup.sh,
+# never stored here.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-aircraft-maintenance
+  namespace: aisafe
+spec:
+  selector: { app: postgres-aircraft-maintenance }
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres-aircraft-maintenance
+  namespace: aisafe
+spec:
+  serviceName: postgres-aircraft-maintenance
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres-aircraft-maintenance }
+  template:
+    metadata:
+      labels: { app: postgres-aircraft-maintenance }
+    spec:
+      # PostgreSQL only takes a private key that nobody else can read: root's, readable by its group (70)
+      securityContext:
+        fsGroup: 70
+      volumes:
+        - name: tls
+          secret: { secretName: tls-postgres-aircraft-maintenance, defaultMode: 0440 }
+      containers:
+        - name: postgres
+          image: postgres:18-alpine
+          args: [-c, shared_buffers=32MB, -c, max_connections=30, -c, ssl=on,
+                 -c, ssl_cert_file=/tls/tls.crt, -c, ssl_key_file=/tls/tls.key]
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: aircraft_events
+            - name: POSTGRES_USER
+              value: aircraft-maintenance
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: aisafe-postgres, key: aircraft-maintenance-password } }
+          # PostgreSQL 18 keeps its data under /var/lib/postgresql/18/docker: the volume is its parent
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+            - { name: tls, mountPath: /tls, readOnly: true }
+          resources:
+            requests: { memory: 128Mi, cpu: 100m }
+            limits: { memory: 192Mi }
+          readinessProbe:
+            exec: { command: [pg_isready, -U, aircraft-maintenance, -d, aircraft_events] }
+            periodSeconds: 5
+          livenessProbe:
+            exec: { command: [pg_isready, -U, aircraft-maintenance, -d, aircraft_events] }
+            periodSeconds: 10
+            failureThreshold: 6
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources:
+          requests: { storage: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-airports-routes
+  namespace: aisafe
+spec:
+  selector: { app: postgres-airports-routes }
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres-airports-routes
+  namespace: aisafe
+spec:
+  serviceName: postgres-airports-routes
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres-airports-routes }
+  template:
+    metadata:
+      labels: { app: postgres-airports-routes }
+    spec:
+      # PostgreSQL only takes a private key that nobody else can read: root's, readable by its group (70)
+      securityContext:
+        fsGroup: 70
+      volumes:
+        - name: tls
+          secret: { secretName: tls-postgres-airports-routes, defaultMode: 0440 }
+      containers:
+        - name: postgres
+          image: postgres:18-alpine
+          args: [-c, shared_buffers=32MB, -c, max_connections=30, -c, ssl=on,
+                 -c, ssl_cert_file=/tls/tls.crt, -c, ssl_key_file=/tls/tls.key]
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: departure_slots
+            - name: POSTGRES_USER
+              value: airports-routes
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: aisafe-postgres, key: airports-routes-password } }
+          # PostgreSQL 18 keeps its data under /var/lib/postgresql/18/docker: the volume is its parent
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+            - { name: tls, mountPath: /tls, readOnly: true }
+          resources:
+            requests: { memory: 128Mi, cpu: 100m }
+            limits: { memory: 192Mi }
+          readinessProbe:
+            exec: { command: [pg_isready, -U, airports-routes, -d, departure_slots] }
+            periodSeconds: 5
+          livenessProbe:
+            exec: { command: [pg_isready, -U, airports-routes, -d, departure_slots] }
+            periodSeconds: 10
+            failureThreshold: 6
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources:
+          requests: { storage: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-flight-ops
+  namespace: aisafe
+spec:
+  selector: { app: postgres-flight-ops }
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres-flight-ops
+  namespace: aisafe
+spec:
+  serviceName: postgres-flight-ops
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres-flight-ops }
+  template:
+    metadata:
+      labels: { app: postgres-flight-ops }
+    spec:
+      # PostgreSQL only takes a private key that nobody else can read: root's, readable by its group (70)
+      securityContext:
+        fsGroup: 70
+      volumes:
+        - name: tls
+          secret: { secretName: tls-postgres-flight-ops, defaultMode: 0440 }
+      containers:
+        - name: postgres
+          image: postgres:18-alpine
+          # Room for 6 replicas (5 connections each): two sets of them during a Blue-Green deployment
+          args: [-c, shared_buffers=32MB, -c, max_connections=45, -c, ssl=on,
+                 -c, ssl_cert_file=/tls/tls.crt, -c, ssl_key_file=/tls/tls.key]
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: sagas
+            - name: POSTGRES_USER
+              value: flight-ops
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: aisafe-postgres, key: flight-ops-password } }
+          # PostgreSQL 18 keeps its data under /var/lib/postgresql/18/docker: the volume is its parent
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+            - { name: tls, mountPath: /tls, readOnly: true }
+          resources:
+            requests: { memory: 128Mi, cpu: 100m }
+            limits: { memory: 192Mi }
+          readinessProbe:
+            exec: { command: [pg_isready, -U, flight-ops, -d, sagas] }
+            periodSeconds: 5
+          livenessProbe:
+            exec: { command: [pg_isready, -U, flight-ops, -d, sagas] }
+            periodSeconds: 10
+            failureThreshold: 6
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources:
+          requests: { storage: 1Gi }

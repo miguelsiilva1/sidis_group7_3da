@@ -8,6 +8,8 @@ import aisafe.fleet.domain.FlightCopy;
 import aisafe.fleet.domain.RouteConflictException;
 import aisafe.fleet.domain.RouteInfo;
 import aisafe.fleet.domain.RouteNotFoundException;
+import aisafe.shared.infrastructure.security.InternalHttp;
+import aisafe.shared.infrastructure.security.JwtTokenValidator;
 import aisafe.shared.infrastructure.security.ServiceTokens;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -34,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class HttpFleetTest {
 
-    private static final String SECRET = "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970";
+    private static final String SECRET = "dW5pdC10ZXN0cy1vbmx5LW5vdC1hLXJlYWwtc2VjcmV0LTAxMjM0NTY3ODk=";
 
     private HttpServer server;
     private final ConcurrentLinkedQueue<String> paths = new ConcurrentLinkedQueue<>();
@@ -66,11 +68,20 @@ class HttpFleetTest {
             exchange.close();
         });
         server.start();
-        return new HttpFleet("http://127.0.0.1:" + server.getAddress().getPort(), 500, 2000);
+        return fleetAt("http://127.0.0.1:" + server.getAddress().getPort(), 2000);
+    }
+
+    private static HttpFleet fleetAt(String url, long readTimeoutMs) {
+        return new HttpFleet(url, url, 500, readTimeoutMs, new ServiceTokens(SECRET, "flight-ops-0"), InternalHttp.plain());
+    }
+
+    private void assertCalledWithServiceToken() {
+        String token = authorizationHeaders.peek().substring("Bearer ".length());
+        assertEquals(java.util.List.of("SERVICE"), new JwtTokenValidator(SECRET).extractRoles(token));
     }
 
     @Test
-    void ensureAircraftIsReadWithTheUsersToken() throws IOException {
+    void ensureAircraftIsReadWithTheServiceTokenNotTheUsers() throws IOException {
         HttpFleet fleet = fleetAnswering(200, """
                 {"registrationNumber":"CS-TKA","model":"Airbus A320neo","status":"AVAILABLE",
                  "seatCapacity":180,"range":6570.0,"fuelConsumptionPerDistanceUnit":3.68}
@@ -85,7 +96,7 @@ class HttpFleetTest {
         assertEquals(180, aircraft.get().seatCapacity());
         assertEquals(6570.0, aircraft.get().range());
         assertEquals("/internal/aircrafts/CS-TKA", paths.peek());
-        assertEquals("Bearer user-token", authorizationHeaders.peek());
+        assertCalledWithServiceToken();
     }
 
     @Test
@@ -96,7 +107,7 @@ class HttpFleetTest {
     }
 
     @Test
-    void ensureRouteIsReadWithToken() throws IOException {
+    void ensureRouteIsReadWithTheServiceTokenNotTheUsers() throws IOException {
         HttpFleet fleet = fleetAnswering(200, """
                 {"originIataCode":"LIS","destinationIataCode":"OPO","status":"ACTIVE",
                  "estimatedFlightTime":50,"minimumCapacity":100,"minimumRange":300.0,"distanceKm":314.5}
@@ -112,7 +123,7 @@ class HttpFleetTest {
         assertEquals(100, route.get().minimumCapacity());
         assertEquals(314.5, route.get().distanceKm());
         assertEquals("/internal/routes/LIS/OPO", paths.peek());
-        assertEquals("Bearer user-token", authorizationHeaders.peek());
+        assertCalledWithServiceToken();
     }
 
     @Test
@@ -138,13 +149,13 @@ class HttpFleetTest {
         fleetAnswering(200, "{}");
         String url = "http://127.0.0.1:" + server.getAddress().getPort();
         // Sample data at startup and retried compensations run without a user's request
-        HttpFleet fleet = new HttpFleet(url, url, 500, 2000, new ServiceTokens(SECRET, "flight-ops-0"));
+        HttpFleet fleet = fleetAt(url, 2000);
         FlightCopy copy = new FlightCopy("1", OffsetDateTime.now(ZoneOffset.UTC), OffsetDateTime.now(ZoneOffset.UTC).plusHours(2),
                 "SCHEDULED", "LIS", "OPO", "CS-TKA", 1L);
 
         fleet.sendFlightToAircraft(copy);
 
-        assertTrue(authorizationHeaders.peek().startsWith("Bearer "), authorizationHeaders.peek());
+        assertCalledWithServiceToken();
     }
 
     @Test
@@ -208,7 +219,7 @@ class HttpFleetTest {
         try (ServerSocket socket = new ServerSocket(0)) {
             freePort = socket.getLocalPort();
         }
-        HttpFleet fleet = new HttpFleet("http://127.0.0.1:" + freePort, 500, 1000);
+        HttpFleet fleet = fleetAt("http://127.0.0.1:" + freePort, 1000);
 
         assertThrows(FleetUnavailableException.class, () -> fleet.findAircraft("CS-TKA"));
     }

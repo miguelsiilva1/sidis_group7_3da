@@ -18,10 +18,12 @@ must understand the whole system, not only the part they own.
 | Part                                                                               | Owner          | Monolith work packages                             |
 | ---------------------------------------------------------------------------------- | -------------- | -------------------------------------------------- |
 | aircraft-maintenance: aircraft and aircraft models                                 | Diogo Nogueira | WP1A, WP1B, US223                                  |
-| aircraft-maintenance: maintenance                                                  | Rui Marinheiro | WP4A, WP4B                                         |
+| aircraft-maintenance: maintenance                                                  | Diogo Nogueira | WP4A, WP4B                                         |
 | airports-routes                                                                    | Miguel Silva   | WP2A, WP2B, WP3A, WP3B (US214-US216), US227, US228 |
 | flight-ops (with the scheduling Saga)                                              | Vasco Magolo   | WP3B (US212, US213), US229                         |
 | login, `common` (forwarding, replication, security, audit), cluster and deployment | Diogo Nogueira | -                                                  |
+
+The maintenance part of aircraft-maintenance was first given to Rui Marinheiro, who did not do it; Diogo Nogueira did.
 
 ### Assignment 2
 
@@ -33,6 +35,17 @@ must understand the whole system, not only the part they own.
 | airports-routes and flight-ops reading the fleet from events, the Saga's C4 and C5 over the broker (reviewed by their owners) | Diogo Nogueira |
 | RabbitMQ in k3s, Postman of Assignment 2, [`assignment-2.md`](assignment-2.md)                                                | Diogo Nogueira |
 | `flight.*` events and the flight read model in the Postman of Assignment 2                                                     | Miguel Silva   |
+
+### Assignment 3
+
+The full list is in [annex E6](report/annex-e6-contributions.md).
+
+| Part                                                                                          | Owner          |
+| --------------------------------------------------------------------------------------------- | -------------- |
+| flight-ops: SFO Saga and its recovery, resilience, instrumentation, API version 3              | Vasco Magolo   |
+| aircraft-maintenance: Event Sourcing, step T3; dead letters and failure experiments            | Diogo Nogueira |
+| airports-routes: step T2; security, deployment, CI/CD, contracts and Blue-Green                | Miguel Silva   |
+| gRPC for contract C2 and autoscaling of the read side of airports-routes (with AI assistance)  | Rui Marinheiro |
 
 ## 3. What each pull request brought
 

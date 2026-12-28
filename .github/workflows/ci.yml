@@ -2,9 +2,10 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "assignment-*"]
   push:
-    branches: [main]
+    branches: [main, "assignment-*"]
+  workflow_dispatch:
 
 jobs:
   docs:
@@ -15,6 +16,11 @@ jobs:
 
       - name: Validate docs structure
         run: python3 scripts/check-docs.py
+
+      - name: Test the alerts of Prometheus
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/w:ro" -w /w \
+            prom/prometheus:v3.17.0 test rules alerts.test.yml
 
   test:
     runs-on: ubuntu-latest
@@ -41,3 +47,88 @@ jobs:
           name: surefire-reports
           path: target/surefire-reports/
           retention-days: 7
+
+  # Consumer-driven contracts between flight-ops and airports-routes (Pact, and the Protocol Buffers one in
+  # pacts/grpc): flight-ops writes what it expects to pacts/, and airports-routes proves that it does it, with
+  # its real code.
+  contracts:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: "25"
+          distribution: "temurin"
+          cache: maven
+
+      - name: flight-ops writes the contracts
+        run: ./mvnw -B --no-transfer-progress -pl flight-ops -am test -Dtest='*Pact*,*Contract*' -Dsurefire.failIfNoSpecifiedTests=false
+
+      - name: The contracts in the repository are the ones just written
+        run: git diff --exit-code pacts
+
+      - name: airports-routes verifies them
+        run: ./mvnw -B --no-transfer-progress -pl airports-routes -am test -Dtest='*Pact*,*Contract*' -Dsurefire.failIfNoSpecifiedTests=false
+
+  # The whole system on the runner (deploy/compose): images from the Dockerfile, mutual TLS, Keycloak and
+  # RabbitMQ, tested by the TLS checks and by the Postman collections of the three assignments.
+  end-to-end:
+    runs-on: ubuntu-latest
+    needs: [test, contracts]
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the images and start the system
+        run: deploy/compose/up.sh
+
+      - name: TLS checks and Postman collections (Newman)
+        run: deploy/compose/test.sh
+
+      - name: Logs of the containers
+        if: failure()
+        run: docker compose -p aisafe-a3 logs --no-color --tail 200
+
+  # Deployment from scratch to a Kubernetes cluster (k3s, one node) made on the runner by the same script that
+  # deploys anywhere else, then the checks, and a Blue-Green deployment of flight-ops with a rollback, under traffic.
+  deploy:
+    runs-on: ubuntu-latest
+    needs: [test, contracts]
+    timeout-minutes: 45
+    env:
+      CONFIG: deploy/config.laptop.sh
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy to the cluster, with the observability tools
+        run: deploy/setup.sh machines cluster app observability check
+
+      - name: TLS checks and Postman collections (Newman)
+        run: deploy/test.sh
+
+      - name: Blue-Green deployment of flight-ops, with a rollback
+        run: deploy/manifests/failure-test.sh blue-green
+
+      - name: Autoscaling of airports-routes, with a load test
+        run: |
+          deploy/setup.sh autoscaling
+          deploy/autoscaling-test.py
+
+      - name: Evidence of the autoscaling
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoscaling
+          path: target/experiments/
+          if-no-files-found: ignore
+
+      - name: State of the cluster
+        if: failure()
+        run: |
+          docker exec aisafe-k3s kubectl -n aisafe get pods -o wide
+          docker exec aisafe-k3s kubectl -n aisafe get events --sort-by=.lastTimestamp | tail -40

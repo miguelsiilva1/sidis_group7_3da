@@ -4,6 +4,10 @@
 | ---------- | --------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | flight-ops | airports-routes | `GET /internal/routes/{origin}/{destination}` | `airports-routes-local`: the entry (Envoy) of the caller's own machine, which picks a ready replica of airports-routes |
 
+**Assignment 3:** with `GRPC_ENABLED=true` (k3s and compose), this question goes over gRPC to port 9082 of airports-routes,
+with the same data and the same answers ([`route_queries.proto`](../../../../grpc-contracts/src/main/proto/aisafe/routes/v1/route_queries.proto),
+[ADR 0011](../../../adr/0011-route-queries-over-grpc.md)).
+
 ## Used by
 
 | User story                                          | Caller     | Why                                         |

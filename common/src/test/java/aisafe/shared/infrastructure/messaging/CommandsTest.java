@@ -1,5 +1,6 @@
 package aisafe.shared.infrastructure.messaging;
 
+import org.springframework.security.core.context.SecurityContextHolder;
 import aisafe.shared.domain.ConcurrencyException;
 import aisafe.shared.domain.DomainException;
 import aisafe.shared.domain.NotFoundException;
@@ -18,6 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.net.ConnectException;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -48,6 +50,7 @@ class CommandsTest {
         MessageProperties properties = new MessageProperties();
         properties.setHeader(Messaging.COMMAND_TYPE_HEADER, type);
         properties.setHeader(Messaging.SENDER_HEADER, "flight-ops");
+        properties.setReceivedUserId("flight-ops");
         properties.setHeader(Messaging.CORRELATION_HEADER, "c-9");
         return new Message(json.writeValueAsBytes(payload), properties);
     }
@@ -66,6 +69,17 @@ class CommandsTest {
         assertTrue(reply.ok());
         assertEquals("F-1", reply.body().get("id").asString());
         assertNull(reply.error());
+    }
+
+    @Test
+    void ensureTheCommandRunsAsTheServiceThatSentIt() {
+        CommandDispatcher dispatcher = dispatcher(handler("whoami", p ->
+                Map.of("user", SecurityContextHolder.getContext().getAuthentication().getName())));
+
+        CommandReply reply = dispatcher.run("whoami", "flight-ops", "{}".getBytes());
+
+        assertEquals("service:flight-ops", reply.body().get("user").asString());
+        assertNull(SecurityContextHolder.getContext().getAuthentication(), "the sender is not kept after the command");
     }
 
     @Test
@@ -100,6 +114,26 @@ class CommandsTest {
     }
 
     @Test
+    void ensureCommandOfOneServiceIsRefusedToTheOthers() {
+        AtomicInteger runs = new AtomicInteger();
+        CommandDispatcher dispatcher = dispatcher(new CommandHandler() {
+            @Override public String type() { return "slot.release"; }
+            @Override public String onlyFrom() { return "flight-ops"; }
+            @Override public Object handle(JsonNode payload) { return runs.incrementAndGet(); }
+        });
+        Message forged = command("slot.release", Map.of());
+        // The header still says flight-ops: only the user RabbitMQ checked counts
+        forged.getMessageProperties().setReceivedUserId("aircraft-maintenance");
+        Message anonymous = command("slot.release", Map.of());
+        anonymous.getMessageProperties().setReceivedUserId(null);
+
+        assertEquals(403, replyOf(dispatcher.onCommand(forged)).status());
+        assertEquals(403, replyOf(dispatcher.onCommand(anonymous)).status());
+        assertEquals(0, runs.get());
+        assertEquals(200, replyOf(dispatcher.onCommand(command("slot.release", Map.of()))).status());
+    }
+
+    @Test
     void ensureBusSendsToTheServiceWithTypeSenderCorrelationAndExpiry() {
         RabbitTemplate rabbit = mock(RabbitTemplate.class);
         MessageProperties answer = new MessageProperties();
@@ -107,7 +141,7 @@ class CommandsTest {
                 .thenReturn(new Message(json.writeValueAsBytes(new CommandReply(409, null, "busy")), answer));
         MDC.put("correlationId", "c-7");
         try {
-            CommandReply reply = new CommandBus(rabbit, json, "flight-ops", 5_000)
+            CommandReply reply = new CommandBus(rabbit, json, "flight-ops", 5_000, "flight-ops")
                     .send("aircraft-maintenance", "flightcopy.record", Map.of("id", "F-1"));
 
             assertEquals(409, reply.status());
@@ -120,6 +154,7 @@ class CommandsTest {
         MessageProperties properties = sent.getValue().getMessageProperties();
         assertEquals("flightcopy.record", properties.getHeader(Messaging.COMMAND_TYPE_HEADER));
         assertEquals("flight-ops", properties.getHeader(Messaging.SENDER_HEADER));
+        assertEquals("flight-ops", properties.getUserId());
         assertEquals("c-7", properties.getHeader(Messaging.CORRELATION_HEADER));
         assertEquals("5000", properties.getExpiration());
         assertEquals("F-1", json.readTree(sent.getValue().getBody()).get("id").asString());
@@ -131,7 +166,7 @@ class CommandsTest {
         when(rabbit.sendAndReceive(any(String.class), any(String.class), any(Message.class))).thenReturn(null);
 
         assertThrows(CommandUnavailableException.class,
-                () -> new CommandBus(rabbit, json, "flight-ops", 5_000).send("aircraft-maintenance", "x", Map.of()));
+                () -> new CommandBus(rabbit, json, "flight-ops", 5_000, "flight-ops").send("aircraft-maintenance", "x", Map.of()));
     }
 
     @Test
@@ -141,7 +176,7 @@ class CommandsTest {
                 .thenThrow(new AmqpConnectException(new ConnectException("refused")));
 
         assertThrows(CommandUnavailableException.class,
-                () -> new CommandBus(rabbit, json, "flight-ops", 5_000).send("aircraft-maintenance", "x", Map.of()));
+                () -> new CommandBus(rabbit, json, "flight-ops", 5_000, "flight-ops").send("aircraft-maintenance", "x", Map.of()));
     }
 
     @Test
@@ -151,7 +186,7 @@ class CommandsTest {
                 .thenReturn(null)
                 .thenReturn(new Message(json.writeValueAsBytes(new CommandReply(200, null, null)), new MessageProperties()));
 
-        CommandReply reply = new CommandBus(rabbit, json, "flight-ops", 5_000).sendIdempotent("aircraft-maintenance", "x", Map.of());
+        CommandReply reply = new CommandBus(rabbit, json, "flight-ops", 5_000, "flight-ops").sendIdempotent("aircraft-maintenance", "x", Map.of());
 
         assertEquals(200, reply.status());
         verify(rabbit, times(2)).sendAndReceive(any(String.class), any(String.class), any(Message.class));
@@ -163,6 +198,6 @@ class CommandsTest {
         when(rabbit.sendAndReceive(any(String.class), any(String.class), any(Message.class))).thenReturn(null);
 
         assertThrows(CommandUnavailableException.class,
-                () -> new CommandBus(rabbit, json, "flight-ops", 5_000).sendIdempotent("aircraft-maintenance", "x", Map.of()));
+                () -> new CommandBus(rabbit, json, "flight-ops", 5_000, "flight-ops").sendIdempotent("aircraft-maintenance", "x", Map.of()));
     }
 }

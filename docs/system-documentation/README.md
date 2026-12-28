@@ -11,7 +11,7 @@ Artifacts of the distributed system, organised as in the [monolith's documentati
 The architecture explained in one document (views, where the data lives, replication and forwarding,
 consistency, fault tolerance, scenarios, security, decisions, limitations): [`../README.md`](../README.md).
 Per service (logical view, components, domain model, scenarios): [aircraft-maintenance](../aircraft-maintenance/README.md),
-[airports-routes](../airports-routes/README.md), [flight-ops](../flight-ops/README.md), [login](../login/README.md).
+[airports-routes](../airports-routes/README.md), [flight-ops](../flight-ops/README.md).
 
 Diagram sources are in the `puml/` folder next to each `svg/` folder; `scripts/generate-svg.sh`
 regenerates them all.

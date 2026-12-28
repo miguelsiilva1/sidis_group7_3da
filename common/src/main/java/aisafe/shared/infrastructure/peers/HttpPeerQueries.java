@@ -33,17 +33,15 @@ public class HttpPeerQueries implements PeerQueries {
     }
 
     /**
-     * The client's token and correlation id; outside a client's request (a command taken from
-     * RabbitMQ, a scheduled task) this replica's service token, so the peers still answer.
+     * The service's own token: these questions go to {@code /internal} routes, closed to users. The
+     * correlation id of the request (or, outside one, of the command being handled) goes along.
      */
     private HttpHeaders headers() {
         HttpHeaders headers = ForwardingHeaders.fromCurrentRequest();
-        if (headers.getFirst(HttpHeaders.AUTHORIZATION) == null) {
-            headers.setBearerAuth(serviceTokens.current());
-            String correlationId = MDC.get(RequestTracingFilter.MDC_CORRELATION_ID);
-            if (correlationId != null) {
-                headers.set(PeerHeaders.CORRELATION_ID, correlationId);
-            }
+        headers.setBearerAuth(serviceTokens.current());
+        String correlationId = MDC.get(RequestTracingFilter.MDC_CORRELATION_ID);
+        if (correlationId != null) {
+            headers.set(PeerHeaders.CORRELATION_ID, correlationId);
         }
         return headers;
     }

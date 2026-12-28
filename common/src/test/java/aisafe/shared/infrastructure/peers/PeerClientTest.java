@@ -1,5 +1,6 @@
 package aisafe.shared.infrastructure.peers;
 
+import aisafe.shared.infrastructure.security.InternalHttp;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -70,7 +71,7 @@ class PeerClientTest {
     }
 
     private static PeerClient client(List<String> peers) {
-        return new PeerClient("node-0", peers, 300, 500, 2, 10, 3, 60_000, 2_000);
+        return new PeerClient("node-0", peers, 300, 500, 2, 10, 3, 60_000, 2_000, InternalHttp.plain());
     }
 
     private static HttpHeaders withToken() {
@@ -183,7 +184,7 @@ class PeerClientTest {
     void ensureReplicaLeavesItselfOutOfThePeerList() {
         PeerClient client = new PeerClient("am-1",
                 List.of("http://am-0.am.ns.svc:8081", "http://am-1.am.ns.svc:8081", "http://am-10.am.ns.svc:8081"),
-                300, 500, 2, 10, 3, 60_000, 2_000);
+                300, 500, 2, 10, 3, 60_000, 2_000, InternalHttp.plain());
 
         assertTrue(PeerClient.isSelf("http://am-1.am.ns.svc:8081", "am-1"));
         assertTrue(PeerClient.isSelf("http://am-1:8081", "am-1"));

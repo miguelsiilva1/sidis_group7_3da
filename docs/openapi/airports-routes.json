@@ -1,0 +1,3277 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AISafe Airports & Routes API",
+    "description": "Airports, their certifications and the route network of AISafe.",
+    "version": "v2"
+  },
+  "servers": [
+    {
+      "url": "https://airports-routes",
+      "description": "Entry of the cluster"
+    }
+  ],
+  "security": [
+    {
+      "bearer-jwt": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Routes",
+      "description": "Flight Routes Management - WP#3"
+    },
+    {
+      "name": "Internal",
+      "description": "Routes used by other services, not by clients"
+    },
+    {
+      "name": "Network",
+      "description": "Flight Network Calculations - WP#3B"
+    },
+    {
+      "name": "Airports",
+      "description": "Airport management - WP#2A and WP#2B"
+    }
+  ],
+  "paths": {
+    "/api/routes/{origin}/{destination}": {
+      "get": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "View route details",
+        "description": "Retrieves the full details of a specific route. (US113)",
+        "operationId": "getRouteDetails",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "IATA code of the origin airport",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "destination",
+            "in": "path",
+            "description": "IATA code of the destination airport",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Route details retrieved successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Update route details",
+        "description": "Updates the information of an existing flight route. (US112)",
+        "operationId": "updateRoute",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "IATA code of the origin airport",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "destination",
+            "in": "path",
+            "description": "IATA code of the destination airport",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRouteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Route updated successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request data supplied",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "ETag validation failed",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Delete a route",
+        "description": "Permanently removes a flight route. Requires Admin role.",
+        "operationId": "deleteRoute",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "IATA code of the origin airport",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "destination",
+            "in": "path",
+            "description": "IATA code of the destination airport",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Route deleted successfully"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "description": "Route not found"
+          }
+        }
+      }
+    },
+    "/api/routes": {
+      "get": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "List active routes",
+        "description": "Lists active routes sorted by distance or popularity. (US214)",
+        "operationId": "getActiveRoutes",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active routes retrieved successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelActiveRouteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid status or sortBy parameter",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelActiveRouteResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Create a flight route",
+        "description": "Registers a new flight route in the system. (US110)",
+        "operationId": "createRoute",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRouteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Route created successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request data supplied",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routes/import": {
+      "post": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Import routes",
+        "description": "Bulk import routes from a CSV file.",
+        "operationId": "importRoutes",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "All routes imported successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "207": {
+            "description": "Partial success or all failed",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports": {
+      "post": {
+        "tags": [
+          "Airports"
+        ],
+        "summary": "Register a new airport",
+        "description": "Creates an airport with runways and optional facilities. Requires Backoffice Operator role. (US106, US207)",
+        "operationId": "registerAirportWithPhoto",
+        "parameters": [
+          {
+            "name": "iataCode",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "timezone",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "latitude",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "longitude",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "runwayName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "runwayLength",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "name": "runwayOrientation",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "operationalHours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "services",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "terminals",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "gates",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "photo": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterAirportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Airport registered successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input data (e.g. bad IATA code, missing required fields)",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Airport with this IATA code already exists",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/{iataCode}/photos": {
+      "post": {
+        "tags": [
+          "Airports"
+        ],
+        "summary": "Add a photo to an airport",
+        "description": "Appends a new photo to the airport's photo list. Requires Backoffice Operator role. (US207)",
+        "operationId": "addPhoto",
+        "parameters": [
+          {
+            "name": "iataCode",
+            "in": "path",
+            "description": "3-letter IATA airport code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "LIS"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "photo": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "photo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Photo added successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unsupported image MIME type",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Airport not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/{iataCode}/certifications": {
+      "post": {
+        "tags": [
+          "Airports"
+        ],
+        "summary": "Add aircraft certification to airport",
+        "description": "Certifies that a specific aircraft model can operate at this airport. Requires Backoffice Operator or ATCC role. (US106a)",
+        "operationId": "addCertification",
+        "parameters": [
+          {
+            "name": "iataCode",
+            "in": "path",
+            "description": "3-letter IATA airport code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "LIS"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddCertificationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Certification added successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftCertificationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid aircraft model ID",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftCertificationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftCertificationResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftCertificationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Airport or aircraft model not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftCertificationResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Aircraft model is already certified for this airport",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftCertificationResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/import": {
+      "post": {
+        "tags": [
+          "Airports"
+        ],
+        "summary": "Import bulk airports via CSV",
+        "description": "Parses a CSV file and registers multiple airports in batch. Returns HTTP 201 on full success or 207 Multi-Status for partial success.",
+        "operationId": "importAirports",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routes/{origin}/{destination}/deactivate": {
+      "patch": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Deactivate a route",
+        "description": "Sets an active flight route status to deactivated. (US112)",
+        "operationId": "deactivateRoute",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "IATA code of the origin airport",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "destination",
+            "in": "path",
+            "description": "IATA code of the destination airport",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Route deactivated successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "ETag validation failed",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/{iataCode}/status": {
+      "patch": {
+        "tags": [
+          "Airports"
+        ],
+        "summary": "Update airport operational status",
+        "description": "Changes the airport status to OPERATIONAL, CLOSED, or UNDER_MAINTENANCE. Requires Backoffice Operator role. (US109)",
+        "operationId": "updateStatus",
+        "parameters": [
+          {
+            "name": "iataCode",
+            "in": "path",
+            "description": "3-letter IATA airport code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "LIS"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Current resource version for optimistic concurrency control",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAirportStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Status updated successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or missing status value, or missing/invalid If-Match header",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Airport not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Version mismatch - fetch the latest version and retry",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/{iataCode}/details": {
+      "patch": {
+        "tags": [
+          "Airports"
+        ],
+        "summary": "Update airport details",
+        "description": "Updates optional fields: operational hours, contact information, image, services, terminals, and gates. Requires Backoffice Operator role. (US208)",
+        "operationId": "updateDetails",
+        "parameters": [
+          {
+            "name": "iataCode",
+            "in": "path",
+            "description": "3-letter IATA airport code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "LIS"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Current resource version for optimistic concurrency control",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAirportDetailsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Details updated successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid If-Match header",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Airport not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Version mismatch - fetch the latest version and retry",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routes/{origin}/{destination}/history": {
+      "get": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Keep track of route history",
+        "description": "Retrieves the historical changes and updates made to a specific route. (US111)",
+        "operationId": "getRouteHistory",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "IATA code of the origin airport",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "destination",
+            "in": "path",
+            "description": "IATA code of the destination airport",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Route history retrieved successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelRouteHistoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelRouteHistoryResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelRouteHistoryResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelRouteHistoryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routes/{origin}/{destination}/fuel-efficiency": {
+      "get": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Calculate fuel needed for a route",
+        "description": "Fuel consumption per distance unit of an aircraft and the fuel it needs for the route's minimum range. The aircraft is read from aircraft-maintenance. (US227)",
+        "operationId": "getFuelEfficiency",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "IATA code of the origin airport",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "destination",
+            "in": "path",
+            "description": "IATA code of the destination airport",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "aircraft",
+            "in": "query",
+            "description": "Registration number of the aircraft (e.g. CS-TKA)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fuel efficiency calculated successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelFuelEfficiencyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelFuelEfficiencyResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelFuelEfficiencyResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aircraft or route not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelFuelEfficiencyResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "aircraft-maintenance did not answer",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelFuelEfficiencyResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routes/search": {
+      "get": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Search routes",
+        "description": "Searches for flight routes based on origin and/or destination criteria. (US114)",
+        "operationId": "searchRoutes",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "query",
+            "description": "Origin IATA code",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "destination",
+            "in": "query",
+            "description": "Destination IATA code",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageable",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Pageable"
+            }
+          },
+          {
+            "name": "assembler",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PagedResourcesAssemblerRouteResponse"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Search completed successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid search parameters",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelRouteResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routes/export": {
+      "get": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Export route network",
+        "description": "Exports the active route network in GeoJSON or KML format. (US228)",
+        "operationId": "exportRouteNetwork",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "geojson"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Export file generated successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid format requested",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routes/compatible": {
+      "get": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "View compatible routes for an aircraft",
+        "description": "Lists the active routes an aircraft can fly, given its range and seat capacity. The aircraft is read from aircraft-maintenance. (US203)",
+        "operationId": "getCompatibleRoutes",
+        "parameters": [
+          {
+            "name": "aircraft",
+            "in": "query",
+            "description": "Registration number of the aircraft (e.g. CS-TKA)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Compatible routes retrieved successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelCompatibleRouteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelCompatibleRouteResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelCompatibleRouteResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aircraft not found with specified registration number",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelCompatibleRouteResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "aircraft-maintenance did not answer",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelCompatibleRouteResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routes/alternatives": {
+      "get": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "Search alternative routes",
+        "description": "Finds indirect active route paths between two airports. (US216)",
+        "operationId": "getAlternativeRoutes",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "destination",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alternative routes retrieved successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelAlternativeRouteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid origin or destination",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelAlternativeRouteResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Airport not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelAlternativeRouteResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routes/airport/{iataCode}": {
+      "get": {
+        "tags": [
+          "Routes"
+        ],
+        "summary": "View routes from airport",
+        "description": "Retrieves all active routes originating from a specific airport. (US113)",
+        "operationId": "getRoutesFromAirport",
+        "parameters": [
+          {
+            "name": "iataCode",
+            "in": "path",
+            "description": "IATA code of the origin airport (e.g., LIS, OPO)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageable",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Pageable"
+            }
+          },
+          {
+            "name": "assembler",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PagedResourcesAssemblerRouteResponse"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Routes retrieved successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Airport not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelRouteResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/network/total-distance": {
+      "get": {
+        "tags": [
+          "Network"
+        ],
+        "summary": "Calculate total network distance",
+        "description": "Calculates the total distance covered by active routes. (US215)",
+        "operationId": "getTotalDistance",
+        "responses": {
+          "200": {
+            "description": "Total distance calculated successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TotalDistanceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/{iataCode}": {
+      "get": {
+        "tags": [
+          "Airports"
+        ],
+        "summary": "Get airport details by IATA code",
+        "description": "Returns full airport details including runways, contacts, and facilities. Requires Backoffice Operator or ATCC role. (US107)",
+        "operationId": "getAirport",
+        "parameters": [
+          {
+            "name": "iataCode",
+            "in": "path",
+            "description": "3-letter IATA airport code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "LIS"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Airport found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Airport not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Airports"
+        ],
+        "summary": "Delete an airport",
+        "description": "Permanently removes an airport by IATA code. Requires Admin role.",
+        "operationId": "deleteAirport",
+        "parameters": [
+          {
+            "name": "iataCode",
+            "in": "path",
+            "description": "3-letter IATA airport code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "LIS"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Airport deleted successfully"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "description": "Airport not found"
+          }
+        }
+      }
+    },
+    "/api/airports/{iataCode}/routes": {
+      "get": {
+        "tags": [
+          "Airports"
+        ],
+        "summary": "Get routes for an airport",
+        "description": "Returns all routes that depart from or arrive at the given airport. Requires ATCC role. (US209)",
+        "operationId": "getRoutes",
+        "parameters": [
+          {
+            "name": "iataCode",
+            "in": "path",
+            "description": "3-letter IATA airport code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "LIS"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Routes returned (may be empty)",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Airport not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelRouteResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/{iataCode}/photos/{index}": {
+      "get": {
+        "tags": [
+          "Airports"
+        ],
+        "summary": "Get a photo of an airport by index",
+        "description": "Returns the stored photo bytes at the given 0-based index with the original Content-Type header. (US207)",
+        "operationId": "getPhoto",
+        "parameters": [
+          {
+            "name": "iataCode",
+            "in": "path",
+            "description": "3-letter IATA airport code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "LIS"
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "0-based photo index",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Photo returned",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Airport not found or no photo at the given index",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/statistics/busiest": {
+      "get": {
+        "tags": [
+          "Airports"
+        ],
+        "summary": "Get busiest airports by number of routes",
+        "description": "Returns airports ranked by total number of associated routes. Requires Backoffice Operator role. (US210)",
+        "operationId": "getBusiestAirports",
+        "responses": {
+          "200": {
+            "description": "Statistics returned",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelAirportStatisticsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelAirportStatisticsResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelAirportStatisticsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/search": {
+      "get": {
+        "tags": [
+          "Airports"
+        ],
+        "summary": "Search airports",
+        "description": "Search airports by name, city, and/or country. All parameters are optional. Requires ATCC role. (US108)",
+        "operationId": "searchAirports",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "description": "Filter by airport name (partial match)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "description": "Filter by city",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "description": "Filter by country",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageable",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Pageable"
+            }
+          },
+          {
+            "name": "assembler",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PagedResourcesAssemblerAirportResponse"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Search results returned (may be empty)",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelAirportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/airports/grouped": {
+      "get": {
+        "tags": [
+          "Airports"
+        ],
+        "summary": "List airports grouped by region or country",
+        "description": "Returns airports grouped by region (default) or country. Use ?by=country to group by country. Requires ATCC role. (US211)",
+        "operationId": "getAirportsGrouped",
+        "parameters": [
+          {
+            "name": "by",
+            "in": "query",
+            "description": "Grouping criterion: 'region' (default) or 'country'",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "region"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Grouped airports returned",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelAirportGroupResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelAirportGroupResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelAirportGroupResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "JsonNode": {
+        "type": "object",
+        "properties": {
+          "floatingPointNumber": {
+            "type": "boolean"
+          },
+          "number": {
+            "type": "boolean"
+          },
+          "valueNode": {
+            "type": "boolean"
+          },
+          "container": {
+            "type": "boolean"
+          },
+          "missingNode": {
+            "type": "boolean"
+          },
+          "nodeType": {
+            "type": "string",
+            "enum": [
+              "ARRAY",
+              "BINARY",
+              "BOOLEAN",
+              "MISSING",
+              "NULL",
+              "NUMBER",
+              "OBJECT",
+              "POJO",
+              "STRING"
+            ]
+          },
+          "string": {
+            "type": "boolean"
+          },
+          "integralNumber": {
+            "type": "boolean"
+          },
+          "pojo": {
+            "type": "boolean"
+          },
+          "short": {
+            "type": "boolean"
+          },
+          "int": {
+            "type": "boolean"
+          },
+          "long": {
+            "type": "boolean"
+          },
+          "double": {
+            "type": "boolean"
+          },
+          "bigDecimal": {
+            "type": "boolean"
+          },
+          "bigInteger": {
+            "type": "boolean"
+          },
+          "textual": {
+            "type": "boolean",
+            "deprecated": true
+          },
+          "boolean": {
+            "type": "boolean"
+          },
+          "binary": {
+            "type": "boolean"
+          },
+          "empty": {
+            "type": "boolean"
+          },
+          "array": {
+            "type": "boolean"
+          },
+          "null": {
+            "type": "boolean"
+          },
+          "object": {
+            "type": "boolean"
+          },
+          "float": {
+            "type": "boolean"
+          },
+          "embeddedValue": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReplicaEnvelope": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "home": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/JsonNode"
+          },
+          "stamp": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stampNode": {
+            "type": "string"
+          },
+          "deleted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RecordFlightCopyRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "departureDateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "arrivalDateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1
+          },
+          "originIataCode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "destinationIataCode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "aircraftRegistration": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "aircraftRegistration",
+          "arrivalDateTime",
+          "departureDateTime",
+          "destinationIataCode",
+          "id",
+          "originIataCode",
+          "status",
+          "version"
+        ]
+      },
+      "FlightCopyResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "departureDateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "arrivalDateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "originIataCode": {
+            "type": "string"
+          },
+          "destinationIataCode": {
+            "type": "string"
+          },
+          "aircraftRegistration": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "UpdateRouteRequest": {
+        "type": "object",
+        "properties": {
+          "estimatedFlightTime": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minimumRange": {
+            "type": "number",
+            "format": "double"
+          },
+          "minimumCapacity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EntityModelRouteResponse": {
+        "type": "object",
+        "properties": {
+          "originIataCode": {
+            "type": "string"
+          },
+          "destinationIataCode": {
+            "type": "string"
+          },
+          "estimatedFlightTime": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minimumRange": {
+            "type": "number",
+            "format": "double"
+          },
+          "minimumCapacity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE",
+              "SUSPENDED"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "CreateRouteRequest": {
+        "type": "object",
+        "properties": {
+          "originIataCode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "destinationIataCode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "estimatedFlightTime": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "minimumRange": {
+            "type": "number",
+            "format": "double"
+          },
+          "minimumCapacity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "createdBy": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "createdBy",
+          "destinationIataCode",
+          "estimatedFlightTime",
+          "minimumCapacity",
+          "minimumRange",
+          "originIataCode"
+        ]
+      },
+      "ContactRecord": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "CoordinatesRecord": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "EntityModelAirportResponse": {
+        "type": "object",
+        "properties": {
+          "iataCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "photoCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "operationalHours": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "coordinates": {
+            "$ref": "#/components/schemas/CoordinatesRecord"
+          },
+          "runways": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunwayRecord"
+            }
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactRecord"
+            }
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "terminals": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "gates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "RunwayRecord": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "length": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "orientation": {
+            "type": "string"
+          }
+        }
+      },
+      "RegisterAirportRequest": {
+        "type": "object",
+        "description": "Request body for registering a new airport",
+        "properties": {
+          "iataCode": {
+            "type": "string",
+            "description": "3-character IATA airport code (letters or digits)",
+            "example": "LIS",
+            "minLength": 1,
+            "pattern": "[A-Za-z0-9]{3}"
+          },
+          "name": {
+            "type": "string",
+            "description": "Official airport name",
+            "example": "Lisbon Humberto Delgado Airport",
+            "minLength": 1
+          },
+          "city": {
+            "type": "string",
+            "description": "City where the airport is located",
+            "example": "Lisbon",
+            "minLength": 1
+          },
+          "country": {
+            "type": "string",
+            "description": "Country where the airport is located",
+            "example": "Portugal",
+            "minLength": 1
+          },
+          "region": {
+            "type": "string",
+            "description": "Geographic region (optional)",
+            "example": "Southern Europe"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA timezone identifier",
+            "example": "Europe/Lisbon",
+            "minLength": 1
+          },
+          "latitude": {
+            "type": "number",
+            "format": "double",
+            "description": "Latitude in decimal degrees",
+            "example": "38.7742",
+            "maximum": 90.0,
+            "minimum": -90.0
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double",
+            "description": "Longitude in decimal degrees",
+            "example": "-9.1342",
+            "maximum": 180.0,
+            "minimum": -180.0
+          },
+          "runways": {
+            "type": "array",
+            "description": "List of runways (at least one required)",
+            "items": {
+              "$ref": "#/components/schemas/RunwayRequest"
+            },
+            "minItems": 1
+          },
+          "image": {
+            "type": "string",
+            "format": "byte",
+            "description": "Must be null for JSON requests - use multipart/form-data to upload a photo"
+          },
+          "imageContentType": {
+            "type": "string",
+            "description": "Must be null for JSON requests - use multipart/form-data to upload a photo"
+          },
+          "operationalHours": {
+            "type": "string",
+            "description": "Operational hours description (optional)",
+            "example": "24/7"
+          },
+          "services": {
+            "type": "array",
+            "description": "List of services available (optional)",
+            "example": [
+              "WiFi",
+              "Parking"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "terminals": {
+            "type": "array",
+            "description": "List of terminal names (optional)",
+            "example": [
+              "Terminal 1",
+              "Terminal 2"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "gates": {
+            "type": "array",
+            "description": "List of gate identifiers (optional)",
+            "example": [
+              "A1",
+              "B3"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "city",
+          "country",
+          "iataCode",
+          "latitude",
+          "longitude",
+          "name",
+          "runways",
+          "timezone"
+        ]
+      },
+      "RunwayRequest": {
+        "type": "object",
+        "description": "Runway details",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Runway name or identifier",
+            "example": "03/21",
+            "minLength": 1
+          },
+          "length": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Runway length in meters",
+            "example": 3805
+          },
+          "orientation": {
+            "type": "string",
+            "description": "Runway orientation (compass bearing or direction)",
+            "example": "030/210",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "length",
+          "name",
+          "orientation"
+        ]
+      },
+      "AddCertificationRequest": {
+        "type": "object",
+        "properties": {
+          "aircraftModelName": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "aircraftModelName"
+        ]
+      },
+      "EntityModelAircraftCertificationResponse": {
+        "type": "object",
+        "properties": {
+          "airportIataCode": {
+            "type": "string"
+          },
+          "aircraftModelName": {
+            "type": "string"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "UpdateAirportStatusRequest": {
+        "type": "object",
+        "description": "Request body for updating airport operational status",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "New status for the airport",
+            "enum": [
+              "OPERATIONAL",
+              "CLOSED",
+              "UNDER_MAINTENANCE"
+            ],
+            "example": "CLOSED"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "ContactRequest": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "PHONE",
+              "EMAIL",
+              "FAX",
+              "OTHER"
+            ]
+          },
+          "value": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "UpdateAirportDetailsRequest": {
+        "type": "object",
+        "properties": {
+          "operationalHours": {
+            "type": "string"
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactRequest"
+            }
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "terminals": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "gates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RouteForServicesResponse": {
+        "type": "object",
+        "properties": {
+          "originIataCode": {
+            "type": "string"
+          },
+          "destinationIataCode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE",
+              "SUSPENDED"
+            ]
+          },
+          "estimatedFlightTime": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minimumCapacity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minimumRange": {
+            "type": "number",
+            "format": "double"
+          },
+          "distanceKm": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "ActiveRouteResponse": {
+        "type": "object",
+        "properties": {
+          "originIataCode": {
+            "type": "string"
+          },
+          "destinationIataCode": {
+            "type": "string"
+          },
+          "estimatedFlightTime": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minimumRange": {
+            "type": "number",
+            "format": "double"
+          },
+          "minimumCapacity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE",
+              "SUSPENDED"
+            ]
+          },
+          "distanceKm": {
+            "type": "number",
+            "format": "double"
+          },
+          "popularity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CollectionModelActiveRouteResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "activeRouteResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ActiveRouteResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "CollectionModelEntityModelRouteHistoryResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "routeHistoryResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntityModelRouteHistoryResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "EntityModelRouteHistoryResponse": {
+        "type": "object",
+        "properties": {
+          "originCode": {
+            "type": "string"
+          },
+          "destinationCode": {
+            "type": "string"
+          },
+          "changeDescription": {
+            "type": "string"
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changedBy": {
+            "type": "string"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "EntityModelFuelEfficiencyResponse": {
+        "type": "object",
+        "properties": {
+          "registrationNumber": {
+            "type": "string"
+          },
+          "fuelConsumptionPerDistanceUnit": {
+            "type": "number",
+            "format": "double"
+          },
+          "routeOrigin": {
+            "type": "string"
+          },
+          "routeDestination": {
+            "type": "string"
+          },
+          "fuelNeededForRoute": {
+            "type": "number",
+            "format": "double"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "Pageable": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "sort": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PagedResourcesAssemblerRouteResponse": {
+        "type": "object",
+        "properties": {
+          "forceFirstAndLastRels": {
+            "type": "boolean",
+            "writeOnly": true
+          }
+        }
+      },
+      "PageMetadata": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PagedModelEntityModelRouteResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "routeResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMetadata"
+          }
+        }
+      },
+      "CollectionModelEntityModelCompatibleRouteResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "compatibleRouteResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntityModelCompatibleRouteResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "EntityModelCompatibleRouteResponse": {
+        "type": "object",
+        "properties": {
+          "originIataCode": {
+            "type": "string"
+          },
+          "destinationIataCode": {
+            "type": "string"
+          },
+          "estimatedFlightTime": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minimumRange": {
+            "type": "number",
+            "format": "double"
+          },
+          "minimumCapacity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "AlternativeRouteResponse": {
+        "type": "object",
+        "properties": {
+          "airportPath": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "numberOfStops": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CollectionModelAlternativeRouteResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "alternativeRouteResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AlternativeRouteResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "TotalDistanceResponse": {
+        "type": "object",
+        "properties": {
+          "totalDistance": {
+            "type": "number",
+            "format": "double"
+          },
+          "unit": {
+            "type": "string"
+          }
+        }
+      },
+      "CollectionModelEntityModelRouteResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "routeResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntityModelRouteResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "CollectionModelEntityModelAirportStatisticsResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "airportStatisticsResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntityModelAirportStatisticsResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "EntityModelAirportStatisticsResponse": {
+        "type": "object",
+        "properties": {
+          "iataCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "routeCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "PagedResourcesAssemblerAirportResponse": {
+        "type": "object",
+        "properties": {
+          "forceFirstAndLastRels": {
+            "type": "boolean",
+            "writeOnly": true
+          }
+        }
+      },
+      "PagedModelEntityModelAirportResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "airportResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntityModelAirportResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMetadata"
+          }
+        }
+      },
+      "AirportGroupResponse": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string"
+          },
+          "airports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AirportGroupSummaryResponse"
+            }
+          }
+        }
+      },
+      "AirportGroupSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "iataCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          }
+        }
+      },
+      "CollectionModelAirportGroupResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "airportGroupResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AirportGroupResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "Link": {
+        "type": "object",
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "hreflang": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "deprecation": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "templated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Links": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/components/schemas/Link"
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearer-jwt": {
+        "type": "http",
+        "description": "Access token from Keycloak (realm aisafe, audience aisafe)",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 package aisafe.shared.infrastructure.replication;
 
 import aisafe.shared.infrastructure.peers.PeerClient;
+import aisafe.shared.infrastructure.security.ServiceTokenException;
 import aisafe.shared.infrastructure.security.ServiceTokens;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,7 @@ import static org.mockito.Mockito.*;
 
 class OutboxDispatcherTest {
 
-    private static final String SECRET = "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970";
+    private static final String SECRET = "dW5pdC10ZXN0cy1vbmx5LW5vdC1hLXJlYWwtc2VjcmV0LTAxMjM0NTY3ODk=";
     private static final List<String> PEERS = List.of("http://am-0.am:8081", "http://am-1.am:8081", "http://am-2.am:8081");
 
     private OutboxRepository outbox;
@@ -89,6 +90,20 @@ class OutboxDispatcherTest {
         verify(outbox, never()).delete(toAm2);
         verify(outbox).save(toAm2);
         assertEquals(1, toAm2.getAttempts());
+    }
+
+    @Test
+    void ensureACommandWaitsWhenThereIsNoServiceToken() {
+        ServiceTokens noToken = mock(ServiceTokens.class);
+        when(noToken.current()).thenThrow(new ServiceTokenException("Keycloak is down", null));
+        dispatcher = new OutboxDispatcher(outbox, new ReplicaRing("am-0", PEERS), peerClient, noToken);
+        OutboxEntry entry = entry(1, "am-1", "PUT");
+
+        assertDoesNotThrow(() -> dispatcher.deliverNow(List.of(entry)));
+
+        verifyNoInteractions(peerClient);
+        verify(outbox, never()).delete(entry);
+        assertEquals(0, entry.getAttempts());
     }
 
     @Test

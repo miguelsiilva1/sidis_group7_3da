@@ -32,6 +32,12 @@ public class FlightCopyCommandHandler implements CommandHandler {
         return TYPE;
     }
 
+    /** Step T3 and its compensation belong to the SFO Saga of flight-ops. */
+    @Override
+    public String onlyFrom() {
+        return "flight-ops";
+    }
+
     @Override
     public FlightCopyResponse handle(JsonNode payload) {
         return recordFlightCopy.execute(payloads.read(payload, RecordFlightCopyRequest.class));

@@ -20,7 +20,7 @@ public final class Messaging {
     public static final String DEAD_LETTER_EXCHANGE = "aisafe.dead-letter";
     /** The client's correlation id ({@code X-Correlation-Id}), carried by every message. */
     public static final String CORRELATION_HEADER = "x-correlation-id";
-    /** The service that sent a command. */
+    /** The service that sent a command, for people reading a queue: the one to trust is the message's user_id. */
     public static final String SENDER_HEADER = "x-sender";
     /** What a command asks for ({@code flightcopy.record}, {@code snapshot}...). */
     public static final String COMMAND_TYPE_HEADER = "x-command-type";

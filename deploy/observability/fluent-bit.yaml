@@ -1,0 +1,29 @@
+# Sends what every pod of AISafe writes to its output to Loki, one line as it is (JSON stays JSON).
+# The service and the replica come from the name of the file: <pod>_<namespace>_<container>-<id>.log
+parsers:
+  - name: pod_file
+    format: regex
+    regex: '^/var/log/containers/(?<pod>(?<app>[^_]+)-[^-_]+)_aisafe_(?<container>.+)-[0-9a-f]+\.log$'
+
+service: { flush: 1, log_level: warn }
+
+pipeline:
+  inputs:
+    - name: tail
+      tag: pods
+      path: /var/log/containers/*_aisafe_*.log
+      multiline.parser: cri
+      path_key: file
+      db: /state/positions.db
+      read_from_head: true
+      mem_buf_limit: 16MB
+  filters:
+    - { name: parser, match: pods, key_name: file, parser: pod_file, reserve_data: on }
+  outputs:
+    - name: loki
+      match: pods
+      host: loki
+      labels: app=$app, pod=$pod, container=$container
+      remove_keys: app,pod,container,stream,time,_p
+      drop_single_key: raw
+      line_format: json

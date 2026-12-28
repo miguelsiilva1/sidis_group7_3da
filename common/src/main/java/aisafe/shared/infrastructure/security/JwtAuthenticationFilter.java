@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -42,7 +43,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7);
-            if (tokenValidator.isTokenValid(token)) {
+            boolean valid;
+            try {
+                valid = tokenValidator.isTokenValid(token);
+            } catch (TokenNotVerifiableException e) {
+                // Not the fault of the client: 403 would say that its token is no good
+                response.setHeader(HttpHeaders.RETRY_AFTER, "5");
+                response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                return;
+            }
+            if (valid) {
                 String subject = tokenValidator.extractSubject(token);
                 List<String> roles = tokenValidator.extractRoles(token);
                 var authorities = roles.stream()

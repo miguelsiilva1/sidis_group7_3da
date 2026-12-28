@@ -19,7 +19,7 @@ class FlightOpsApplicationTests {
 
 	@Test
 	void ensureTheDatabaseStructureComesFromTheMigrations() {
-		assertEquals("6", jdbc.queryForObject(
+		assertEquals("7", jdbc.queryForObject(
 				"select max(\"version\") from \"flyway_schema_history\" where \"success\"", String.class));
 	}
 

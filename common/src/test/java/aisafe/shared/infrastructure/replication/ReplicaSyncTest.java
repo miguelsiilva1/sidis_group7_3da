@@ -14,11 +14,12 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.*;
 
 class ReplicaSyncTest {
 
-    private static final String SECRET = "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970";
+    private static final String SECRET = "dW5pdC10ZXN0cy1vbmx5LW5vdC1hLXJlYWwtc2VjcmV0LTAxMjM0NTY3ODk=";
     private static final String AM1 = "http://am-1.am:8081";
     private static final String AM2 = "http://am-2.am:8081";
 
@@ -47,7 +48,7 @@ class ReplicaSyncTest {
         when(records.type()).thenReturn("things");
         when(records.order()).thenReturn(50);
         sync = new ReplicaSync(List.of(records, catalog), new ReplicaRing("am-0", List.of("http://am-0.am:8081", AM1, AM2)),
-                peerClient, new ServiceTokens(SECRET, "am-0"), applier, JsonMapper.builder().build());
+                peerClient, new ServiceTokens(SECRET, "am-0"), applier, JsonMapper.builder().build(), new ReplicaRole("member"));
         when(peerClient.send(any(), eq(HttpMethod.GET), any(), any(), any())).thenReturn(answer("peer", "[]"));
     }
 
@@ -98,5 +99,34 @@ class ReplicaSyncTest {
         sync.run(null);
 
         verify(applier).apply(eq(records), argThat(e -> e.key().equals("t-old") && !e.deleted() && e.stamp() == null));
+    }
+
+    @Test
+    void ensureAQueryReplicaCopiesTheCatalogsAndNoRecords() throws Exception {
+        when(catalog.isCatalog()).thenReturn(true);
+        ReplicaSync ofQueryReplica = new ReplicaSync(List.of(records, catalog), new ReplicaRing("am-read-0", List.of(AM1, AM2)),
+                peerClient, new ServiceTokens(SECRET, "am-read-0"), applier, JsonMapper.builder().build(), new ReplicaRole("query"));
+        when(peerClient.send(eq(AM1), eq(HttpMethod.GET), eq("/internal/replicas/models?for=am-read-0"), any(), any()))
+                .thenReturn(answer(AM1, "[" + change("m-1") + "]"));
+
+        ofQueryReplica.run(null);
+
+        verify(applier).apply(eq(catalog), argThat(e -> e.key().equals("m-1")));
+        verify(peerClient, never()).send(any(), any(), startsWith("/internal/replicas/things"), any(), any());
+    }
+
+    @Test
+    void ensureAQueryReplicaDoesNotFinishStartingWithoutTheCatalogs() throws Exception {
+        when(catalog.isCatalog()).thenReturn(true);
+        ReplicaSync ofQueryReplica = new ReplicaSync(List.of(records, catalog), new ReplicaRing("am-read-0", List.of(AM1)),
+                peerClient, new ServiceTokens(SECRET, "am-read-0"), applier, JsonMapper.builder().build(), new ReplicaRole("query"));
+        when(peerClient.send(eq(AM1), eq(HttpMethod.GET), any(), any(), any()))
+                .thenReturn(new PeerClient.PeerResponse(AM1, null, HttpHeaders.EMPTY, new byte[0], true))
+                .thenReturn(answer(AM1, "[" + change("m-1") + "]"));
+
+        ofQueryReplica.run(null);
+
+        verify(peerClient, times(2)).send(any(), any(), any(), any(), any());
+        verify(applier).apply(eq(catalog), argThat(e -> e.key().equals("m-1")));
     }
 }

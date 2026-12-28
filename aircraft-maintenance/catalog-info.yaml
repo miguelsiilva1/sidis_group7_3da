@@ -1,0 +1,31 @@
+# Service catalogue entry (Backstage format), Assignment 3 WP5.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: aircraft-maintenance
+  description: Aircraft models and instances, maintenance records, and the aircraft event store (step T3 of the SFO Saga).
+  tags: [java, spring-boot, aisafe]
+spec:
+  type: service
+  lifecycle: production
+  owner: diogo
+  system: aisafe
+  providesApis:
+    - aircraft-maintenance-api
+  dependsOn:
+    - resource:rabbitmq
+    - resource:keycloak
+    - resource:postgres-aircraft-maintenance
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: aircraft-maintenance-api
+  description: External HTTP API of aircraft-maintenance (JWT from Keycloak on every route).
+spec:
+  type: openapi
+  lifecycle: production
+  owner: diogo
+  system: aisafe
+  definition:
+    $text: ../docs/openapi/aircraft-maintenance.json

@@ -1,0 +1,164 @@
+# Horizontal autoscaling of airports-routes (Assignment 3, group of 4 students): the query replicas, which only
+# read (aisafe.replica.role=query), and the HorizontalPodAutoscaler that decides how many there are, from their
+# CPU. Applied by "deploy/setup.sh autoscaling", after the app.
+#
+# The three members of the ring (airports-routes-0..2, aisafe.yaml) stay three: they hold the records, and
+# taking one away would take data with it. These hold none, so they come and go. The entry sends them the
+# listings and reports only (cluster airports-routes-queries in envoy.yaml). See docs/adr/0012.
+apiVersion: v1
+kind: Service
+metadata:
+  name: airports-routes-read
+  namespace: aisafe
+spec:
+  # Not ready ones too: the entry checks each one by itself, every second
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: airports-routes-read
+  ports:
+    - name: https
+      port: 8082
+---
+# A StatefulSet for the names (airports-routes-read-0, -1...): each replica has a queue with its name, and so
+# there are never more queues than replicas there have been at the same time.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: airports-routes-read
+  namespace: aisafe
+spec:
+  serviceName: airports-routes-read
+  # No "replicas": the autoscaler's
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app: airports-routes-read
+  template:
+    metadata:
+      labels:
+        app: airports-routes-read
+      annotations:
+        aisafe/config: "@SERVICES_CONFIG_HASH@"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      volumes:
+        - name: tls
+          secret: { secretName: tls-airports-routes, defaultMode: 0440 }
+        # Nothing to keep: the database is in memory, made again from the members and the events
+        - name: data
+          emptyDir: {}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: airports-routes-read
+      terminationGracePeriodSeconds: 25
+      containers:
+        - name: app
+          image: "@IMAGE@"
+          imagePullPolicy: "@IMAGE_PULL_POLICY@"
+          ports:
+            - containerPort: 8082
+          envFrom:
+            - configMapRef: { name: aisafe }
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: -Dsun.net.inetaddr.ttl=1 -Dsun.net.inetaddr.negative.ttl=0 -XX:TieredStopAtLevel=1 -Xmx320m
+            - name: REPLICA_ROLE
+              value: query
+            - name: NODE_ID
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            # The members of the ring, asked for what this replica does not have
+            - name: PEERS
+              value: >-
+                https://airports-routes-0.airports-routes.aisafe.svc.cluster.local:8082,
+                https://airports-routes-1.airports-routes.aisafe.svc.cluster.local:8082,
+                https://airports-routes-2.airports-routes.aisafe.svc.cluster.local:8082
+            - name: SEED_NODE
+              value: airports-routes-0
+            - name: DRAIN_MS
+              value: "3000"
+            - name: OAUTH2_CLIENT_ID
+              value: airports-routes
+            - name: OAUTH2_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: keycloak-realm, key: airports-routes } }
+            - name: DB_URL
+              value: jdbc:h2:mem:airports-routes;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+            # A replica whose database stops answering is started again. The members of the ring are not (their
+            # liveness is the application only), but this database is in memory and the replica's own: a new one
+            # is as good.
+            - name: MANAGEMENT_ENDPOINT_HEALTH_GROUP_LIVENESS_INCLUDE
+              value: livenessState,db
+            - name: AISAFE_AUDIT_FILE
+              value: /data/audit.log
+            - name: EVENTS_ENABLED
+              value: "true"
+            - name: RABBITMQ_HOST
+              value: rabbitmq-client.aisafe.svc.cluster.local
+            - name: RABBITMQ_USERNAME
+              value: airports-routes
+            - name: RABBITMQ_PASSWORD
+              valueFrom: { secretKeyRef: { name: aisafe-rabbitmq, key: airports-routes-password } }
+            - name: AIRCRAFT_MAINTENANCE_URL
+              value: https://aircraft-maintenance-local
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tls, mountPath: /tls, readOnly: true }
+          resources:
+            # The autoscaler measures the CPU against this request
+            requests: { memory: 384Mi, cpu: 250m }
+            limits: { memory: 640Mi }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: 9090 }
+            periodSeconds: 5
+            failureThreshold: 200
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: 9090 }
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 6
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: 9090 }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 4
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: airports-routes-read
+  namespace: aisafe
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: StatefulSet
+    name: airports-routes-read
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 60 }
+  behavior:
+    # A replica takes about half a minute to start, so up at once, and down one at a time and only after a
+    # quiet minute: a load that comes back finds them still there.
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies: [{ type: Pods, value: 2, periodSeconds: 15 }]
+    scaleDown:
+      stabilizationWindowSeconds: 60
+      policies: [{ type: Pods, value: 1, periodSeconds: 30 }]

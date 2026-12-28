@@ -17,6 +17,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -33,6 +37,10 @@ import java.util.stream.Collectors;
  * command is taken by one of them), runs the {@link CommandHandler} of its type and answers to the
  * sender's {@code reply-to} with a {@link CommandReply}. The domain exceptions become the status an
  * HTTP route would answer ({@code GlobalExceptionHandler}): 404, 409, 412, 400, or 500.
+ *
+ * <p>The sender is the RabbitMQ user of the message ({@code user_id}), which the broker checks against
+ * the connection it came from: a service cannot pass for another. A command that only one service may
+ * send ({@link CommandHandler#onlyFrom()}) is refused to the others with 403.</p>
  *
  * <p>Every command is written to the audit log, as the HTTP requests are ({@code AuditFilter}),
  * with the sending service as the user and {@code AMQP} as the method.</p>
@@ -55,16 +63,17 @@ public class CommandDispatcher {
         this.nodeId = nodeId;
     }
 
-    @RabbitListener(queues = "#{@commandQueue.name}")
+    /** Not started on a query replica (ReplicaRole): the commands change data, which it does not hold. */
+    @RabbitListener(queues = "#{@commandQueue.name}", autoStartup = "#{!@replicaRole.query}")
     public Message onCommand(Message message) {
         long start = System.currentTimeMillis();
         MessageProperties properties = message.getMessageProperties();
         String type = header(properties, Messaging.COMMAND_TYPE_HEADER);
-        String sender = header(properties, Messaging.SENDER_HEADER);
+        String sender = properties.getReceivedUserId();
         String correlationId = header(properties, Messaging.CORRELATION_HEADER);
         CommandReply reply;
         try (MDC.MDCCloseable ignored = MDC.putCloseable("correlationId", correlationId)) {
-            reply = run(type, message.getBody());
+            reply = run(type, sender, message.getBody());
             audit(type, sender, correlationId, reply.status(), System.currentTimeMillis() - start);
         }
         MessageProperties answer = new MessageProperties();
@@ -72,10 +81,23 @@ public class CommandDispatcher {
         return new Message(objectMapper.writeValueAsBytes(reply), answer);
     }
 
-    CommandReply run(String type, byte[] body) {
+    CommandReply run(String type, String sender, byte[] body) {
         CommandHandler handler = type == null ? null : handlers.get(type);
         if (handler == null) {
             return new CommandReply(400, null, "Unknown command: " + type);
+        }
+        if (handler.onlyFrom() != null && !handler.onlyFrom().equals(sender)) {
+            log.warn("Command {} refused to {}: only {} may send it", type, sender, handler.onlyFrom());
+            return new CommandReply(403, null, "Only " + handler.onlyFrom() + " may send " + type);
+        }
+        // The sending service is who acts, as with its token over HTTP (service:<name>): what the
+        // handler records (the aircraft's events, for one) names it
+        SecurityContext previous = SecurityContextHolder.getContext();
+        if (sender != null) {
+            SecurityContext asSender = SecurityContextHolder.createEmptyContext();
+            asSender.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                    "service:" + sender, null, List.of(new SimpleGrantedAuthority("ROLE_SERVICE"))));
+            SecurityContextHolder.setContext(asSender);
         }
         try {
             JsonNode payload = objectMapper.readTree(body);
@@ -87,6 +109,8 @@ public class CommandDispatcher {
                 log.error("Command {} failed", type, e);
             }
             return new CommandReply(status, null, e.getMessage());
+        } finally {
+            SecurityContextHolder.setContext(previous);
         }
     }
 

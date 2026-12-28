@@ -150,6 +150,7 @@ class ScheduleFlightUseCaseTest {
                 new aisafe.flights.domain.IataCode("OPO"), new aisafe.flights.domain.IataCode("LIS"),
                 new aisafe.flights.domain.RegistrationNumber("CS-TPA"), 1L);
         when(flightsAcrossReplicas.findAll()).thenReturn(List.of(new aisafe.shared.application.Versioned<>(existing, 1L)));
+        when(flightsAcrossReplicas.hasOverlappingFlight(anyString(), any(), any())).thenCallRealMethod();
 
         assertThrows(AircraftUnavailableException.class, () -> useCase.execute(request));
         verify(scheduledFlightRepository, never()).save(any());

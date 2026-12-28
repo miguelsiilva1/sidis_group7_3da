@@ -1,0 +1,12 @@
+apiVersion: 1
+datasources:
+  - { name: Prometheus, uid: prometheus, type: prometheus, url: "http://prometheus:9090", isDefault: true, jsonData: { timeInterval: 5s } }
+  - { name: Jaeger, uid: jaeger, type: jaeger, url: "http://jaeger:16686" }
+  - name: Loki
+    uid: loki
+    type: loki
+    url: http://loki:3100
+    jsonData:
+      derivedFields:
+        # From a log line to its trace, whatever the JSON format calls the id
+        - { name: Trace, matcherRegex: '"trace(?:Id|_id|\.id)"\s*:\s*"(\w+)"', datasourceUid: jaeger, url: "$${__value.raw}" }

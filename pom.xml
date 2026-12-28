@@ -5,6 +5,7 @@
 	<!--
 		Aggregator and parent of the distributed AISafe modules.
 		- common: shared technical code (the former shared package) and peer forwarding between replicas.
+		- grpc-contracts: the Protocol Buffers contracts between services, and the code generated from them.
 		- one module per service, each with its own jar and container image.
 	-->
 	<parent>
@@ -20,10 +21,10 @@
 
 	<modules>
 		<module>common</module>
+		<module>grpc-contracts</module>
 		<module>aircraft-maintenance</module>
 		<module>airports-routes</module>
 		<module>flight-ops</module>
-		<module>login</module>
 	</modules>
 
 	<properties>
@@ -33,6 +34,12 @@
 		<springdoc.version>3.0.2</springdoc.version>
 		<archunit.version>1.4.0</archunit.version>
 		<opencsv.version>5.9</opencsv.version>
+		<resilience4j.version>2.4.0</resilience4j.version>
+		<pact.version>4.7.7</pact.version>
+		<!-- gRPC between services; protoc is the version of the protobuf-java that this gRPC uses -->
+		<grpc.version>1.86.0</grpc.version>
+		<protoc.version>3.25.9</protoc.version>
+		<protobuf-maven-plugin.version>5.1.13</protobuf-maven-plugin.version>
 		<jib.version>3.5.2</jib.version>
 		<!-- Base image for the service images built by Jib -->
 		<jib.from.image>eclipse-temurin:25-jre</jib.from.image>
@@ -46,6 +53,18 @@
 				<groupId>aisafe</groupId>
 				<artifactId>common</artifactId>
 				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>aisafe</groupId>
+				<artifactId>grpc-contracts</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>io.grpc</groupId>
+				<artifactId>grpc-bom</artifactId>
+				<version>${grpc.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
 			</dependency>
 			<dependency>
 				<groupId>io.jsonwebtoken</groupId>
@@ -76,6 +95,31 @@
 				<groupId>com.opencsv</groupId>
 				<artifactId>opencsv</artifactId>
 				<version>${opencsv.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>io.github.resilience4j</groupId>
+				<artifactId>resilience4j-circuitbreaker</artifactId>
+				<version>${resilience4j.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>io.github.resilience4j</groupId>
+				<artifactId>resilience4j-retry</artifactId>
+				<version>${resilience4j.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>io.github.resilience4j</groupId>
+				<artifactId>resilience4j-timelimiter</artifactId>
+				<version>${resilience4j.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>io.github.resilience4j</groupId>
+				<artifactId>resilience4j-bulkhead</artifactId>
+				<version>${resilience4j.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>io.github.resilience4j</groupId>
+				<artifactId>resilience4j-micrometer</artifactId>
+				<version>${resilience4j.version}</version>
 			</dependency>
 		</dependencies>
 	</dependencyManagement>

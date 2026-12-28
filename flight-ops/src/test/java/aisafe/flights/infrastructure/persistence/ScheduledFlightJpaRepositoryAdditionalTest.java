@@ -79,4 +79,38 @@ class ScheduledFlightJpaRepositoryAdditionalTest {
         );
         assertDoesNotThrow(() -> domainRepository.delete(flight));
     }
+
+    @Test
+    void newFlightAtOccupiedActiveSlotThrowsConflictInsteadOfOverwriting() {
+        OffsetDateTime dep = OffsetDateTime.parse("2027-06-01T10:00:00Z");
+        ScheduledFlight first = domainRepository.save(new ScheduledFlight(
+                null, dep, dep.plusHours(1), FlightStatus.PENDING,
+                new IataCode("OPO"), new IataCode("LIS"), new RegistrationNumber("CS-DUP")));
+
+        ScheduledFlight competing = new ScheduledFlight(
+                null, dep, dep.plusHours(1), FlightStatus.PENDING,
+                new IataCode("OPO"), new IataCode("LIS"), new RegistrationNumber("CS-DUP"));
+
+        assertThrows(aisafe.flights.domain.AircraftUnavailableException.class, () -> domainRepository.save(competing));
+        ScheduledFlight stillFirst = domainRepository.findById(first.getId()).orElseThrow();
+        assertEquals(FlightStatus.PENDING, stillFirst.getStatus());
+        assertEquals(first.getId(), stillFirst.getId());
+    }
+
+    @Test
+    void replicatedCanceledFlightDoesNotOverwriteActiveFlightAtSameSlot() {
+        OffsetDateTime dep = OffsetDateTime.parse("2027-06-02T10:00:00Z");
+        ScheduledFlight active = domainRepository.save(new ScheduledFlight(
+                null, dep, dep.plusHours(1), FlightStatus.SCHEDULED,
+                new IataCode("OPO"), new IataCode("LIS"), new RegistrationNumber("CS-ACT")));
+
+        ScheduledFlight otherCanceled = new ScheduledFlight(
+                999999L, dep, dep.plusHours(1), FlightStatus.CANCELED,
+                new IataCode("OPO"), new IataCode("LIS"), new RegistrationNumber("CS-ACT"), 2L);
+
+        domainRepository.save(otherCanceled);
+
+        ScheduledFlight stillActive = domainRepository.findById(active.getId()).orElseThrow();
+        assertEquals(FlightStatus.SCHEDULED, stillActive.getStatus());
+    }
 }

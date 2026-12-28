@@ -68,4 +68,65 @@ class ViewScheduledFlightsByAircraftUseCaseTest {
         assertThrows(AircraftNotFoundException.class, () -> useCase.execute(aircraftId));
         verify(flightsAcrossReplicas, never()).findAll();
     }
+
+    @Test
+    void v3ReadDegradesGracefullyWhenSagaDbIsDown() {
+        String aircraftId = "CS-TKA";
+        AircraftInfo aircraftInfo = new AircraftInfo(aircraftId, "A320neo", "AVAILABLE", 180, 5000.0, 3.5);
+        when(fleet.findAircraft(aircraftId)).thenReturn(Optional.of(aircraftInfo));
+
+        ScheduledFlight canceled = new ScheduledFlight(
+                10L,
+                OffsetDateTime.parse("2027-03-15T10:00:00Z"),
+                OffsetDateTime.parse("2027-03-15T11:00:00Z"),
+                FlightStatus.CANCELED,
+                new IataCode("OPO"),
+                new IataCode("LIS"),
+                new RegistrationNumber(aircraftId),
+                2L
+        );
+        when(flightsAcrossReplicas.findAll()).thenReturn(List.of(new Versioned<>(canceled, 2L)));
+
+        SagaStatePort failingSagaPort = mock(SagaStatePort.class);
+        when(failingSagaPort.findLastErrorsByFlightIds(List.of("10")))
+                .thenThrow(new RuntimeException("Saga database unavailable"));
+
+        ViewScheduledFlightsByAircraftUseCase v3UseCase =
+                new ViewScheduledFlightsByAircraftUseCase(flightsAcrossReplicas, fleet, failingSagaPort);
+
+        var result = v3UseCase.executeV3(aircraftId);
+
+        assertEquals(1, result.size());
+        assertEquals("ABORTED", result.get(0).status().code());
+        assertEquals("Flight operation canceled or Saga compensated", result.get(0).status().reason());
+    }
+
+    @Test
+    void v3ReadSkipsSagaLookupForScheduledFlights() {
+        String aircraftId = "CS-TKA";
+        AircraftInfo aircraftInfo = new AircraftInfo(aircraftId, "A320neo", "AVAILABLE", 180, 5000.0, 3.5);
+        when(fleet.findAircraft(aircraftId)).thenReturn(Optional.of(aircraftInfo));
+
+        ScheduledFlight scheduled = new ScheduledFlight(
+                11L,
+                OffsetDateTime.parse("2027-03-15T12:00:00Z"),
+                OffsetDateTime.parse("2027-03-15T13:00:00Z"),
+                FlightStatus.SCHEDULED,
+                new IataCode("OPO"),
+                new IataCode("LIS"),
+                new RegistrationNumber(aircraftId),
+                2L
+        );
+        when(flightsAcrossReplicas.findAll()).thenReturn(List.of(new Versioned<>(scheduled, 2L)));
+
+        SagaStatePort sagaPort = mock(SagaStatePort.class);
+        ViewScheduledFlightsByAircraftUseCase v3UseCase =
+                new ViewScheduledFlightsByAircraftUseCase(flightsAcrossReplicas, fleet, sagaPort);
+
+        var result = v3UseCase.executeV3(aircraftId);
+
+        assertEquals(1, result.size());
+        assertEquals("CONFIRMED", result.get(0).status().code());
+        verifyNoInteractions(sagaPort);
+    }
 }

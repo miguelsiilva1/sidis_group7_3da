@@ -1,5 +1,7 @@
 package aisafe.flights.infrastructure.persistence.jpa;
 
+import aisafe.flights.domain.AircraftUnavailableException;
+import aisafe.flights.domain.FlightStatus;
 import aisafe.flights.domain.RegistrationNumber;
 import aisafe.flights.domain.ScheduledFlight;
 import aisafe.flights.domain.ScheduledFlightRepository;
@@ -70,14 +72,29 @@ public class ScheduledFlightJpaRepository implements ScheduledFlightRepository {
 
     @Override
     public ScheduledFlight save(ScheduledFlight flight) {
-        Optional<ScheduledFlightJpaEntity> existing = Optional.empty();
-        if (flight.getId() != null) {
-            existing = springRepo.findByFlightId(flight.getId());
-        }
-        if (existing.isEmpty()) {
-            existing = springRepo.findByAircraftRegistrationAndDepartureDateTime(
+        Optional<ScheduledFlightJpaEntity> existing;
+        if (flight.getId() == null) {
+            Optional<ScheduledFlightJpaEntity> sameSlot = springRepo.findByAircraftRegistrationAndDepartureDateTime(
                     flight.getAircraftRegistrationNumber().getNumber(),
                     flight.getDepartureDateTime());
+            if (sameSlot.isPresent() && sameSlot.get().getStatus() != FlightStatus.CANCELED) {
+                throw new AircraftUnavailableException(flight.getAircraftRegistrationNumber().getNumber());
+            }
+            existing = sameSlot;
+        } else {
+            existing = springRepo.findByFlightId(flight.getId());
+            if (existing.isEmpty()) {
+                Optional<ScheduledFlightJpaEntity> sameSlot = springRepo.findByAircraftRegistrationAndDepartureDateTime(
+                        flight.getAircraftRegistrationNumber().getNumber(),
+                        flight.getDepartureDateTime());
+                if (sameSlot.isPresent()
+                        && sameSlot.get().getStatus() != FlightStatus.CANCELED
+                        && flight.getStatus() == FlightStatus.CANCELED) {
+                    // Do not let a different canceled flight overwrite an active flight sharing the same slot.
+                    return ScheduledFlightMapper.toDomain(sameSlot.get());
+                }
+                existing = sameSlot;
+            }
         }
 
         if (existing.isPresent()) {
@@ -85,6 +102,9 @@ public class ScheduledFlightJpaRepository implements ScheduledFlightRepository {
             entity.setDepartureDateTime(flight.getDepartureDateTime());
             entity.setArrivalDateTime(flight.getArrivalDateTime());
             entity.setStatus(flight.getStatus());
+            if (flight.getStatusChangedAt() != null) {
+                entity.setStatusChangedAt(flight.getStatusChangedAt());
+            }
             entity.setOriginIataCode(flight.getOriginCode().getCode());
             entity.setDestinationIataCode(flight.getDestinationCode().getCode());
             entity.setAircraftRegistration(flight.getAircraftRegistrationNumber().getNumber());
@@ -108,6 +128,7 @@ public class ScheduledFlightJpaRepository implements ScheduledFlightRepository {
                     flight.getDestinationCode().getCode(),
                     flight.getAircraftRegistrationNumber().getNumber()
             );
+            entity.setStatusChangedAt(flight.getStatusChangedAt());
             ScheduledFlightJpaEntity saved = springRepo.saveAndFlush(entity);
             ScheduledFlight result = ScheduledFlightMapper.toDomain(saved);
             replicator.recordSaved(FlightReplicaHandler.TYPE, String.valueOf(saved.getFlightId()), FlightReplica.from(result), saved.getVersion());

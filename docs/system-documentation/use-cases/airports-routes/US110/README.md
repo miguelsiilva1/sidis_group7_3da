@@ -14,7 +14,7 @@
 | ------ | ------------- | ----- | -------------------- |
 | POST   | `/api/routes` | ATCC  | `CreateRouteUseCase` |
 
-Through the virtual IP of the service, HTTPS only, with a JWT issued by the login.
+Through the virtual IP of the service, HTTPS only, with a JWT issued by Keycloak.
 
 ## Acceptance Criteria
 
@@ -35,7 +35,7 @@ In the distributed system:
 
 ## Pre-conditions
 
-- The actor is authenticated through the login (JWT) with a role allowed for the route (see Endpoints).
+- The actor is authenticated through Keycloak (JWT) with a role allowed for the route (see Endpoints).
 - The origin and destination airports are already registered in the system.
 - At least one replica of the service is ready.
 

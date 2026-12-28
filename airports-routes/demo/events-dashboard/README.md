@@ -10,6 +10,9 @@ start a replica, and stop and start RabbitMQ. The tables show what each replica'
 
 ## Running it
 
+Only with the code of Assignment 2 (`main` at `a9f51f6`): it logs in at the login service, which
+Assignment 3 replaced with Keycloak, and speaks plain HTTP.
+
 Needs the local setup of [`docs/postman/README.md`](../../../docs/postman/README.md#assignment-2-airports-routes-events)
 (RabbitMQ in Docker as the container `rabbitmq`, the login on 8085, the three replicas on
 18090-18092 with `EVENTS_ENABLED=true`). Then, from the repository root:

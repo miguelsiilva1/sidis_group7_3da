@@ -5,8 +5,10 @@ import aisafe.aircrafts.domain.*;
 import aisafe.flightcopies.domain.FlightCopy;
 import aisafe.flightcopies.domain.FlightCopyRepository;
 import aisafe.flightcopies.domain.FlightCopyStatus;
-import aisafe.aircrafts.infrastructure.replication.AircraftReplica;
+import aisafe.aircrafts.domain.AircraftEvent.AircraftRegistered;
 import aisafe.aircrafts.infrastructure.replication.AircraftReplicaHandler;
+import aisafe.flightcopies.infrastructure.replication.FlightCopyReplica;
+import aisafe.flightcopies.infrastructure.replication.FlightCopyReplicaHandler;
 import aisafe.shared.infrastructure.replication.OutboxEntry;
 import aisafe.shared.infrastructure.replication.OutboxRepository;
 import aisafe.shared.infrastructure.replication.ReplicaApplier;
@@ -30,7 +32,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * This replica is aircraft-maintenance-0 in a ring of three (the peers do not exist: nothing is
- * delivered, the test only looks at what is written to the outbox).
+ * delivered, the test only looks at what is written to the outbox). The flight copies are the
+ * records replicated here; the aircraft are not (since Assignment 3 every replica projects them
+ * from the shared event store).
  */
 @SpringBootTest(properties = {
         "aisafe.node.id=aircraft-maintenance-0",
@@ -45,19 +49,17 @@ class ReplicationIntegrationTest {
     @Autowired private AircraftModelRepository modelRepository;
     @Autowired private AircraftRepository aircraftRepository;
     @Autowired private ReplicaApplier applier;
-    @Autowired private AircraftReplicaHandler aircraftHandler;
+    @Autowired private FlightCopyReplicaHandler flightCopyHandler;
+    @Autowired private AircraftEventStore aircraftEvents;
     @Autowired private Replicator replicator;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private ReplicaExporter exporter;
     @Autowired private FlightCopyRepository flightCopyRepository;
     @Autowired private AircraftAcrossReplicas aircraftAcrossReplicas;
 
-    private AircraftModel a320;
-
     @BeforeEach
     void setUp() {
         outbox.deleteAll();
-        a320 = modelRepository.findByModelName("Airbus A320neo").orElseThrow();
     }
 
     private ReplicaEnvelope fromPeer(String key, long version, Object payload, long stamp) {
@@ -81,69 +83,64 @@ class ReplicationIntegrationTest {
                 targetsOf("/internal/replicas/aircraft-models"));
     }
 
-    @Test
-    void ensureNewAircraftIsSentToTheSuccessorOnly() {
-        aircraftRepository.save(new Aircraft(AircraftStatus.AVAILABLE, LocalDate.of(2022, 1, 1), a320,
-                new RegistrationNumber("CS-REP"), 150, 5000.0, List.of()));
+    private static FlightCopy copy(String id, FlightCopyStatus status, long version) {
+        OffsetDateTime departure = OffsetDateTime.of(2025, 3, 1, 8, 0, 0, 0, ZoneOffset.UTC);
+        return new FlightCopy(id, departure, departure.plusHours(2), status, "OPO", "LIS",
+                new RegistrationNumber("CS-TKA"), version);
+    }
 
-        assertEquals(List.of("aircraft-maintenance-1"), targetsOf("/internal/replicas/aircrafts"));
-        assertEquals("aircraft-maintenance-0", replicator.homeOf(AircraftReplicaHandler.TYPE, "CS-REP").orElseThrow());
+    private void register(String registration) {
+        RegistrationNumber number = new RegistrationNumber(registration);
+        aircraftEvents.append(number, aircraftEvents.load(number).version(), List.of(new AircraftRegistered(
+                "Airbus A320neo", LocalDate.of(2022, 1, 1), AircraftStatus.AVAILABLE, 150, 5000.0, List.of())));
+    }
+
+    @Test
+    void ensureNewFlightCopyIsSentToTheSuccessorOnly() {
+        flightCopyRepository.save(copy("F-REP", FlightCopyStatus.SCHEDULED, 1));
+
+        assertEquals(List.of("aircraft-maintenance-1"), targetsOf("/internal/replicas/flight-copies"));
+        assertEquals("aircraft-maintenance-0", replicator.homeOf(FlightCopyReplicaHandler.TYPE, "F-REP").orElseThrow());
+    }
+
+    @Test
+    void ensureAircraftAreProjectedHereAndNotReplicated() {
+        register("CS-REP");
+
+        assertTrue(aircraftRepository.existsByRegistrationNumber(new RegistrationNumber("CS-REP")));
+        assertEquals(1L, aircraftRepository.findVersionFor(new RegistrationNumber("CS-REP")));
+        assertTrue(targetsOf("/internal/replicas/" + AircraftReplicaHandler.TYPE).isEmpty());
     }
 
     @Test
     void ensureReceivedReplicaIsStoredWithTheSendersVersionAndNotSentAgain() {
-        AircraftReplica replica = new AircraftReplica("CS-RCV", AircraftStatus.AVAILABLE, LocalDate.of(2021, 5, 1),
-                "Airbus A320neo", 140, 5500.0, List.of("WiFi"));
+        applier.apply(flightCopyHandler, fromPeer("F-RCV", 4L, FlightCopyReplica.from(copy("F-RCV", FlightCopyStatus.SCHEDULED, 4)), 1_000));
 
-        applier.apply(aircraftHandler, fromPeer("CS-RCV", 4L, replica, 1_000));
-
-        RegistrationNumber registration = new RegistrationNumber("CS-RCV");
-        assertTrue(aircraftRepository.existsByRegistrationNumber(registration));
-        assertEquals(4L, aircraftRepository.findVersionFor(registration));
-        assertEquals("aircraft-maintenance-2", replicator.homeOf(AircraftReplicaHandler.TYPE, "CS-RCV").orElseThrow());
+        assertEquals(4L, flightCopyRepository.findById("F-RCV").orElseThrow().getVersion());
+        assertEquals("aircraft-maintenance-2", replicator.homeOf(FlightCopyReplicaHandler.TYPE, "F-RCV").orElseThrow());
         assertTrue(outbox.findAll().isEmpty(), "a received replica is not sent on");
     }
 
     @Test
     void ensureOlderChangeIsIgnored() {
-        AircraftReplica v5 = new AircraftReplica("CS-OLD", AircraftStatus.AVAILABLE, LocalDate.of(2021, 5, 1),
-                "Airbus A320neo", 140, 5500.0, List.of());
-        AircraftReplica v3 = new AircraftReplica("CS-OLD", AircraftStatus.INACTIVE, LocalDate.of(2021, 5, 1),
-                "Airbus A320neo", 140, 5500.0, List.of());
+        applier.apply(flightCopyHandler, fromPeer("F-OLD", 5L, FlightCopyReplica.from(copy("F-OLD", FlightCopyStatus.SCHEDULED, 5)), 2_000));
+        applier.apply(flightCopyHandler, fromPeer("F-OLD", 3L, FlightCopyReplica.from(copy("F-OLD", FlightCopyStatus.CANCELED, 3)), 1_000));
 
-        applier.apply(aircraftHandler, fromPeer("CS-OLD", 5L, v5, 2_000));
-        applier.apply(aircraftHandler, fromPeer("CS-OLD", 3L, v3, 1_000));
-
-        Aircraft stored = aircraftRepository.findByRegistrationNumber(new RegistrationNumber("CS-OLD")).orElseThrow();
-        assertEquals(AircraftStatus.AVAILABLE, stored.getStatus());
+        assertEquals(FlightCopyStatus.SCHEDULED, flightCopyRepository.findById("F-OLD").orElseThrow().getStatus());
     }
 
     @Test
     void ensureChangeOnTheSuccessorGoesBackToTheHome() {
-        AircraftReplica replica = new AircraftReplica("CS-UPD", AircraftStatus.AVAILABLE, LocalDate.of(2021, 5, 1),
-                "Airbus A320neo", 140, 5500.0, List.of());
-        applier.apply(aircraftHandler, fromPeer("CS-UPD", 0L, replica, 1_000));
+        applier.apply(flightCopyHandler, fromPeer("F-UPD", 1L, FlightCopyReplica.from(copy("F-UPD", FlightCopyStatus.SCHEDULED, 1)), 1_000));
 
-        Aircraft stored = aircraftRepository.findByRegistrationNumber(new RegistrationNumber("CS-UPD")).orElseThrow();
-        aircraftRepository.save(new Aircraft(AircraftStatus.UNDER_MAINTENANCE, stored.getManufacturingDate(), a320,
-                stored.getRegistrationNumber(), stored.getSeatCapacity(), stored.getRange(), stored.getFeatures()));
+        flightCopyRepository.save(copy("F-UPD", FlightCopyStatus.DELAYED, 2));
 
-        assertEquals(List.of("aircraft-maintenance-2"), targetsOf("/internal/replicas/aircrafts"));
-    }
-
-    @Test
-    void ensureNewFlightCopyIsSentToTheSuccessorOnly() {
-        OffsetDateTime departure = OffsetDateTime.of(2025, 3, 1, 8, 0, 0, 0, ZoneOffset.UTC);
-        flightCopyRepository.save(new FlightCopy("F-REP", departure, departure.plusHours(2), FlightCopyStatus.SCHEDULED,
-                "OPO", "LIS", new RegistrationNumber("CS-TKA"), 1));
-
-        assertEquals(List.of("aircraft-maintenance-1"), targetsOf("/internal/replicas/flight-copies"));
+        assertEquals(List.of("aircraft-maintenance-2"), targetsOf("/internal/replicas/flight-copies"));
     }
 
     @Test
     void ensureGatheredAircraftIncludeThoseHeldHereWhenPeersDoNotAnswer() {
-        aircraftRepository.save(new Aircraft(AircraftStatus.AVAILABLE, LocalDate.of(2022, 1, 1), a320,
-                new RegistrationNumber("CS-GAT"), 150, 5000.0, List.of()));
+        register("CS-GAT");
 
         List<Aircraft> all = aircraftAcrossReplicas.findAll();
 
@@ -155,20 +152,18 @@ class ReplicationIntegrationTest {
 
     @Test
     void ensureDeletionLeavesATombstoneThatStopsAStaleCopyFromBringingItBack() {
-        AircraftReplica replica = new AircraftReplica("CS-DEL", AircraftStatus.AVAILABLE, LocalDate.of(2021, 5, 1),
-                "Airbus A320neo", 140, 5500.0, List.of());
-        applier.apply(aircraftHandler, fromPeer("CS-DEL", 0L, replica, 1_000));
-        Aircraft stored = aircraftRepository.findByRegistrationNumber(new RegistrationNumber("CS-DEL")).orElseThrow();
+        FlightCopyReplica replica = FlightCopyReplica.from(copy("F-DEL", FlightCopyStatus.SCHEDULED, 1));
+        applier.apply(flightCopyHandler, fromPeer("F-DEL", 1L, replica, 1_000));
 
-        aircraftRepository.delete(stored);
-        boolean revived = applier.apply(aircraftHandler, fromPeer("CS-DEL", 0L, replica, 1_000));
+        flightCopyRepository.delete(flightCopyRepository.findById("F-DEL").orElseThrow());
+        boolean revived = applier.apply(flightCopyHandler, fromPeer("F-DEL", 1L, replica, 1_000));
 
         assertFalse(revived);
-        assertFalse(aircraftRepository.existsByRegistrationNumber(new RegistrationNumber("CS-DEL")));
-        List<ReplicaEnvelope> exported = exporter.export(aircraftHandler, "aircraft-maintenance-2");
-        assertTrue(exported.stream().anyMatch(e -> e.key().equals("CS-DEL") && e.deleted()),
+        assertTrue(flightCopyRepository.findById("F-DEL").isEmpty());
+        List<ReplicaEnvelope> exported = exporter.export(flightCopyHandler, "aircraft-maintenance-2");
+        assertTrue(exported.stream().anyMatch(e -> e.key().equals("F-DEL") && e.deleted()),
                 "the tombstone is exported to the other holder");
-        assertEquals(List.of("aircraft-maintenance-2"), targetsOf("/internal/replicas/aircrafts"),
+        assertEquals(List.of("aircraft-maintenance-2"), targetsOf("/internal/replicas/flight-copies"),
                 "this replica holds the copy: the deletion goes to the record's home");
     }
 }

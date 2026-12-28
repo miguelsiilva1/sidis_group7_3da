@@ -1,0 +1,60 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: scripts/load-test-sli.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 20 max VUs, 2m30s max duration (incl. graceful stop):
+              * default: Up to 20 looping VUs for 2m0s over 3 stages (gracefulRampDown: 30s, gracefulStop: 30s)
+
+
+  █ THRESHOLDS 
+
+    http_req_duration
+    ✓ 'p(95)<500' p(95)=20.97ms
+
+    http_req_failed
+    ✓ 'rate<0.005' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 14803   123.115442/s
+    checks_succeeded...: 100.00% 14803 out of 14803
+    checks_failed......: 0.00%   0 out of 14803
+
+    ✓ keycloak login 200
+    ✓ flight-ops v3 status 200
+    ✓ flight-ops v2 status 200
+    ✓ flight-ops v2 has RFC 9745 Deprecation header
+    ✓ flight-ops v2 has Sunset header
+    ✓ airports-routes status 200
+    ✓ aircraft-maintenance status 200
+
+    HTTP
+    http_req_duration..............: avg=10.48ms  min=3.03ms   med=8.89ms   max=137.53ms p(90)=17.73ms  p(95)=20.97ms 
+      { expected_response:true }...: avg=10.48ms  min=3.03ms   med=8.89ms   max=137.53ms p(90)=17.73ms  p(95)=20.97ms 
+    http_req_failed................: 0.00% 0 out of 9869
+    http_reqs......................: 9869  82.079733/s
+
+    EXECUTION
+    iteration_duration.............: avg=543.21ms min=517.06ms med=540.61ms max=670.54ms p(90)=560.66ms p(95)=566.46ms
+    iterations.....................: 2467  20.517854/s
+    vus............................: 1     min=1         max=20
+    vus_max........................: 20    min=20        max=20
+
+    NETWORK
+    data_received..................: 29 MB 242 kB/s
+    data_sent......................: 13 MB 105 kB/s
+
+
+
+
+running (2m00.2s), 00/20 VUs, 2467 complete and 0 interrupted iterations
+default ✓ [ 100% ] 00/20 VUs  2m0s

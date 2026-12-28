@@ -1,0 +1,36 @@
+# Service catalogue entry (Backstage format), Assignment 3 WP5.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: flight-ops
+  description: Flight operations and the orchestrator of the Schedule Flight Operation Saga.
+  tags: [java, spring-boot, aisafe]
+spec:
+  type: service
+  lifecycle: production
+  owner: vasco
+  system: aisafe
+  providesApis:
+    - flight-ops-api
+  consumesApis:
+    - airports-routes-api
+    - aircraft-maintenance-api
+  dependsOn:
+    - component:airports-routes
+    - component:aircraft-maintenance
+    - resource:rabbitmq
+    - resource:keycloak
+    - resource:postgres-flight-ops
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: flight-ops-api
+  description: External HTTP API of flight-ops (JWT from Keycloak on every route).
+spec:
+  type: openapi
+  lifecycle: production
+  owner: vasco
+  system: aisafe
+  definition:
+    $text: ../docs/openapi/flight-ops.json

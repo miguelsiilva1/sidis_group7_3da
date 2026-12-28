@@ -14,24 +14,35 @@
           "name": "Login as atcc",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "https://{{login_vip}}/api/auth/login",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
             "auth": {
               "type": "noauth"
             },
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"atcc\",\n  \"password\": \"atcc123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "atcc",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
                 }
-              }
+              ]
             }
           },
           "event": [
@@ -41,8 +52,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
-                  "pm.environment.set(\"atcc_token\", pm.response.json().token);",
-                  "pm.test(\"token returned\", () => pm.expect(pm.response.json().token).to.be.a(\"string\"));"
+                  "pm.environment.set(\"atcc_token\", pm.response.json().access_token);"
                 ]
               }
             }
@@ -52,24 +62,35 @@
           "name": "Login as operator",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "https://{{login_vip}}/api/auth/login",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
             "auth": {
               "type": "noauth"
             },
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"operator\",\n  \"password\": \"operator123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "operator",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
                 }
-              }
+              ]
             }
           },
           "event": [
@@ -79,8 +100,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
-                  "pm.environment.set(\"operator_token\", pm.response.json().token);",
-                  "pm.test(\"token returned\", () => pm.expect(pm.response.json().token).to.be.a(\"string\"));"
+                  "pm.environment.set(\"operator_token\", pm.response.json().access_token);"
                 ]
               }
             }
@@ -90,24 +110,35 @@
           "name": "Login as technician",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "https://{{login_vip}}/api/auth/login",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
             "auth": {
               "type": "noauth"
             },
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"technician\",\n  \"password\": \"technician123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "technician",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
                 }
-              }
+              ]
             }
           },
           "event": [
@@ -117,8 +148,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
-                  "pm.environment.set(\"technician_token\", pm.response.json().token);",
-                  "pm.test(\"token returned\", () => pm.expect(pm.response.json().token).to.be.a(\"string\"));"
+                  "pm.environment.set(\"technician_token\", pm.response.json().access_token);"
                 ]
               }
             }
@@ -128,24 +158,35 @@
           "name": "Login as supervisor",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "https://{{login_vip}}/api/auth/login",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
             "auth": {
               "type": "noauth"
             },
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"supervisor\",\n  \"password\": \"supervisor123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "supervisor",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
                 }
-              }
+              ]
             }
           },
           "event": [
@@ -155,8 +196,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
-                  "pm.environment.set(\"supervisor_token\", pm.response.json().token);",
-                  "pm.test(\"token returned\", () => pm.expect(pm.response.json().token).to.be.a(\"string\"));"
+                  "pm.environment.set(\"supervisor_token\", pm.response.json().access_token);"
                 ]
               }
             }
@@ -167,7 +207,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_0}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{am_port_0}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -191,7 +231,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_1}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{am_port_1}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -215,7 +255,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{am_port_2}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -239,7 +279,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_0}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{ar_port_0}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -263,7 +303,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_1}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{ar_port_1}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -287,7 +327,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{ar_port_2}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -311,7 +351,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{fo_port_0}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{fo_port_0}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -335,7 +375,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{fo_port_1}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{fo_port_1}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -359,7 +399,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{fo_port_2}}/actuator/health/readiness",
+            "url": "https://{{node}}:{{fo_port_2}}/actuator/health/readiness",
             "auth": {
               "type": "noauth"
             }
@@ -389,7 +429,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_0}}/api/aircrafts/CS-TKA",
+            "url": "https://{{node}}:{{am_port_0}}/api/aircrafts/CS-TKA",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -421,7 +461,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_0}}/api/routes/LIS/OPO",
+            "url": "https://{{node}}:{{ar_port_0}}/api/routes/LIS/OPO",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -451,7 +491,7 @@
     },
     {
       "name": "2. Forwarding between replicas (peer-to-peer)",
-      "description": "A record lives on the replica that created it (its home) and on the next one (its copy). A replica without it asks its peers, and the answer says which replica held it (X-Data-Node). The logs of the replica show each attempt: kubectl -n aisafe logs aircraft-maintenance-2 | grep forwarded",
+      "description": "A record lives on the replica that created it (its home) and on the next one (its copy). Since Assignment 3 an aircraft is the exception: every replica reads it from the event store they share (ADR 0009), so its reads are never forwarded; the route below still is. A replica without it asks its peers, and the answer says which replica held it (X-Data-Node). The logs of the replica show each attempt: kubectl -n aisafe logs aircraft-maintenance-2 | grep forwarded",
       "item": [
         {
           "name": "Create an aircraft on aircraft-maintenance-0",
@@ -463,7 +503,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{am_port_0}}/api/aircrafts",
+            "url": "https://{{node}}:{{am_port_0}}/api/aircrafts",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -512,11 +552,11 @@
           ]
         },
         {
-          "name": "Read it on aircraft-maintenance-1 (holds the copy)",
+          "name": "Read it on aircraft-maintenance-1 (from the event store)",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_1}}/api/aircrafts/{{registration}}",
+            "url": "https://{{node}}:{{am_port_1}}/api/aircrafts/{{registration}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -543,11 +583,11 @@
           ]
         },
         {
-          "name": "Read it on aircraft-maintenance-2 (forwarded)",
+          "name": "Read it on aircraft-maintenance-2 (from the event store)",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircrafts/{{registration}}",
+            "url": "https://{{node}}:{{am_port_2}}/api/aircrafts/{{registration}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -567,7 +607,7 @@
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"answered by aircraft-maintenance-2\", () => pm.expect(pm.response.headers.get(\"X-Node-Id\")).to.eql(\"aircraft-maintenance-2\"));",
-                  "pm.test(\"forwarded to a replica that holds it\", () => pm.expect(pm.response.headers.get(\"X-Data-Node\")).to.be.oneOf([\"aircraft-maintenance-0\", \"aircraft-maintenance-1\"]));",
+                  "pm.test(\"read here: not forwarded\", () => pm.expect(pm.response.headers.has(\"X-Data-Node\")).to.be.false);",
                   "pm.test(\"same aircraft\", () => pm.expect(pm.response.json().registrationNumber).to.eql(pm.environment.get(\"registration\")));",
                   "console.log(pm.info.requestName, \"| X-Node-Id:\", pm.response.headers.get(\"X-Node-Id\"), \"| X-Data-Node:\", pm.response.headers.get(\"X-Data-Node\"), \"| X-Unreachable-Peers:\", pm.response.headers.get(\"X-Unreachable-Peers\"));"
                 ]
@@ -580,7 +620,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircrafts/ZZ-QQQ",
+            "url": "https://{{node}}:{{am_port_2}}/api/aircrafts/ZZ-QQQ",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -610,7 +650,7 @@
           "request": {
             "method": "DELETE",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_0}}/api/routes/OPO/LHR",
+            "url": "https://{{node}}:{{ar_port_0}}/api/routes/OPO/LHR",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -644,7 +684,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{ar_port_0}}/api/routes",
+            "url": "https://{{node}}:{{ar_port_0}}/api/routes",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -682,7 +722,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/api/routes/OPO/LHR",
+            "url": "https://{{node}}:{{ar_port_2}}/api/routes/OPO/LHR",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -714,7 +754,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/api/routes/ZZZ/YYY",
+            "url": "https://{{node}}:{{ar_port_2}}/api/routes/ZZZ/YYY",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -782,7 +822,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_0}}/api/aircrafts?size=1",
+            "url": "https://{{node}}:{{am_port_0}}/api/aircrafts?size=1",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -814,7 +854,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_1}}/api/aircrafts?size=1",
+            "url": "https://{{node}}:{{am_port_1}}/api/aircrafts?size=1",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -846,7 +886,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircrafts?size=1",
+            "url": "https://{{node}}:{{am_port_2}}/api/aircrafts?size=1",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -878,7 +918,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_0}}/api/maintenance/records/cost/aircraft/CS-TKA",
+            "url": "https://{{node}}:{{am_port_0}}/api/maintenance/records/cost/aircraft/CS-TKA",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -910,7 +950,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_1}}/api/maintenance/records/cost/aircraft/CS-TKA",
+            "url": "https://{{node}}:{{am_port_1}}/api/maintenance/records/cost/aircraft/CS-TKA",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -942,7 +982,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/api/maintenance/records/cost/aircraft/CS-TKA",
+            "url": "https://{{node}}:{{am_port_2}}/api/maintenance/records/cost/aircraft/CS-TKA",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -974,7 +1014,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_0}}/api/maintenance/records/hours",
+            "url": "https://{{node}}:{{am_port_0}}/api/maintenance/records/hours",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1006,7 +1046,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_1}}/api/maintenance/records/hours",
+            "url": "https://{{node}}:{{am_port_1}}/api/maintenance/records/hours",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1038,7 +1078,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/api/maintenance/records/hours",
+            "url": "https://{{node}}:{{am_port_2}}/api/maintenance/records/hours",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1070,7 +1110,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_0}}/api/routes/search?size=1000",
+            "url": "https://{{node}}:{{ar_port_0}}/api/routes/search?size=1000",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1102,7 +1142,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_1}}/api/routes/search?size=1000",
+            "url": "https://{{node}}:{{ar_port_1}}/api/routes/search?size=1000",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1134,7 +1174,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/api/routes/search?size=1000",
+            "url": "https://{{node}}:{{ar_port_2}}/api/routes/search?size=1000",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1166,7 +1206,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_0}}/api/routes?status=active&sortBy=popularity",
+            "url": "https://{{node}}:{{ar_port_0}}/api/routes?status=active&sortBy=popularity",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1198,7 +1238,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_1}}/api/routes?status=active&sortBy=popularity",
+            "url": "https://{{node}}:{{ar_port_1}}/api/routes?status=active&sortBy=popularity",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1230,7 +1270,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/api/routes?status=active&sortBy=popularity",
+            "url": "https://{{node}}:{{ar_port_2}}/api/routes?status=active&sortBy=popularity",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1273,7 +1313,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircraftModels",
+            "url": "https://{{node}}:{{am_port_2}}/api/aircraftModels",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1311,7 +1351,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_0}}/api/aircraftModels/{{model}}",
+            "url": "https://{{node}}:{{am_port_0}}/api/aircraftModels/{{model}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1342,7 +1382,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_1}}/api/aircraftModels/{{model}}",
+            "url": "https://{{node}}:{{am_port_1}}/api/aircraftModels/{{model}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1373,7 +1413,7 @@
           "request": {
             "method": "DELETE",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_1}}/api/airports/FAO",
+            "url": "https://{{node}}:{{ar_port_1}}/api/airports/FAO",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1407,7 +1447,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{ar_port_1}}/api/airports",
+            "url": "https://{{node}}:{{ar_port_1}}/api/airports",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1445,7 +1485,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_0}}/api/airports/FAO",
+            "url": "https://{{node}}:{{ar_port_0}}/api/airports/FAO",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1476,7 +1516,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/api/airports/FAO",
+            "url": "https://{{node}}:{{ar_port_2}}/api/airports/FAO",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1729,7 +1769,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{am_port_1}}/api/aircrafts",
+            "url": "https://{{node}}:{{am_port_1}}/api/aircrafts",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1785,7 +1825,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{fo_port_0}}/api/flights",
+            "url": "https://{{node}}:{{fo_port_0}}/api/flights",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1831,7 +1871,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{fo_port_1}}/api/flights",
+            "url": "https://{{node}}:{{fo_port_1}}/api/flights",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1877,7 +1917,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{fo_port_2}}/api/flights",
+            "url": "https://{{node}}:{{fo_port_2}}/api/flights",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1918,7 +1958,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{fo_port_0}}/api/flights?aircraftId={{flight_aircraft}}",
+            "url": "https://{{node}}:{{fo_port_0}}/api/flights?aircraftId={{flight_aircraft}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1931,6 +1971,15 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1500); // the events reach the queues and the read models asynchronously"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -1955,7 +2004,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{fo_port_1}}/api/flights?aircraftId={{flight_aircraft}}",
+            "url": "https://{{node}}:{{fo_port_1}}/api/flights?aircraftId={{flight_aircraft}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1992,7 +2041,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{fo_port_2}}/api/flights?aircraftId={{flight_aircraft}}",
+            "url": "https://{{node}}:{{fo_port_2}}/api/flights?aircraftId={{flight_aircraft}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2070,7 +2119,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "http://{{node}}:{{fo_port_2}}/api/flights",
+            "url": "https://{{node}}:{{fo_port_2}}/api/flights",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2499,7 +2548,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircrafts/CS-TKA",
+            "url": "https://{{node}}:{{am_port_2}}/api/aircrafts/CS-TKA",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2529,7 +2578,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircrafts/{{registration}}",
+            "url": "https://{{node}}:{{am_port_2}}/api/aircrafts/{{registration}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2587,27 +2636,38 @@
           ]
         },
         {
-          "name": "Login through the virtual IP",
+          "name": "Login at Keycloak",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "https://{{login_vip}}/api/auth/login",
+            "header": [],
+            "url": "{{auth}}/realms/aisafe/protocol/openid-connect/token",
             "auth": {
               "type": "noauth"
             },
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"atcc\",\n  \"password\": \"atcc123\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "atcc",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{users_password}}",
+                  "type": "text"
                 }
-              }
+              ]
             }
           },
           "event": [
@@ -2627,7 +2687,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/api/routes/OPO/LHR",
+            "url": "https://{{node}}:{{ar_port_2}}/api/routes/OPO/LHR",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2689,7 +2749,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{fo_port_2}}/api/flights?aircraftId={{flight_aircraft}}",
+            "url": "https://{{node}}:{{fo_port_2}}/api/flights?aircraftId={{flight_aircraft}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2727,11 +2787,11 @@
       "description": "Deletes what this run created, so it can run again. The deletions are sent to replicas that do not hold the record: they forward them to one that does. The aircraft of folder 6 stays, with its flights: flights cannot be canceled through the API, and an aircraft with flights cannot be deleted.",
       "item": [
         {
-          "name": "Delete the aircraft through aircraft-maintenance-2 (forwarded)",
+          "name": "Delete the aircraft through aircraft-maintenance-2 (appended to the event store)",
           "request": {
             "method": "DELETE",
             "header": [],
-            "url": "http://{{node}}:{{am_port_2}}/api/aircrafts/{{registration}}",
+            "url": "https://{{node}}:{{am_port_2}}/api/aircrafts/{{registration}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2760,7 +2820,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_0}}/api/aircrafts/{{registration}}",
+            "url": "https://{{node}}:{{am_port_0}}/api/aircrafts/{{registration}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2789,7 +2849,7 @@
           "request": {
             "method": "DELETE",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/api/routes/OPO/LHR",
+            "url": "https://{{node}}:{{ar_port_2}}/api/routes/OPO/LHR",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2818,7 +2878,7 @@
           "request": {
             "method": "DELETE",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_2}}/api/airports/FAO",
+            "url": "https://{{node}}:{{ar_port_2}}/api/airports/FAO",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2847,7 +2907,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{ar_port_0}}/api/airports/FAO",
+            "url": "https://{{node}}:{{ar_port_0}}/api/airports/FAO",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2876,7 +2936,7 @@
           "request": {
             "method": "DELETE",
             "header": [],
-            "url": "http://{{node}}:{{am_port_1}}/api/aircraftModels/{{model}}",
+            "url": "https://{{node}}:{{am_port_1}}/api/aircraftModels/{{model}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2905,7 +2965,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "http://{{node}}:{{am_port_0}}/api/aircraftModels/{{model}}",
+            "url": "https://{{node}}:{{am_port_0}}/api/aircraftModels/{{model}}",
             "auth": {
               "type": "bearer",
               "bearer": [

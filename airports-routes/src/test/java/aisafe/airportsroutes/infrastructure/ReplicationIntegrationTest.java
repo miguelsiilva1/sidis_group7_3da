@@ -105,7 +105,7 @@ class ReplicationIntegrationTest {
 
     @Test
     void ensureNewCertificationIsSentToEveryOtherReplica() {
-        certificationRepository.save(new AircraftCertification(new IataCode("LIS"), new ModelName("Airbus A320neo")));
+        certificationRepository.save(new AircraftCertification(new IataCode("LIS"), new ModelName("Boeing 737 MAX")));
 
         assertEquals(List.of("airports-routes-1", "airports-routes-2"),
                 targetsOf("/internal/replicas/aircraft-certifications"));

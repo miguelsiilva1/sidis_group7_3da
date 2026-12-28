@@ -36,6 +36,13 @@ checked by `ArchitectureTest`. What the distribution added:
 | `AircraftAcrossReplicas`, `MaintenanceRecordsAcrossReplicas`, `FlightCopiesAcrossReplicas`      | Every record of all replicas, for listings, reports and checks                     |
 | `*ReplicaHandler` (`*/infrastructure/replication`)                                              | What is copied to other replicas, and how a received copy is applied               |
 | `PeerForwardingAdvice`, `PeerClient`, `ReplicaGatherer`, `Replicator`, `ReplicaSync` (`common`) | Forwarding and replication shared by every service                                 |
+| `JdbcAircraftEventStore` (`aircrafts/infrastructure/eventstore`) | The events and snapshots of each aircraft, in the PostgreSQL shared by the replicas ([ADR 0009](../adr/0009-aircraft-event-sourcing.md), Assignment 3) |
+| `AircraftTableProjection`, `AircraftEventPublication` | From the event store: the aircraft table of each replica, and the `aircraft.*` messages |
+| `FlightCopyCommandHandler`, `RecordFlightCopyUseCase` | C4 over RabbitMQ: step T3 of the SFO Saga and its compensation ([ADR 0010](../adr/0010-aircraft-reservation-t3.md)) |
+| `MaintenanceWindowRecorder` | Planned maintenance as events of the aircraft, so that T3 sees it |
+
+The diagram shows the service as it runs now, with events on. The `Gathered*` classes, which ask the
+peers over HTTP, are used only when events are off.
 
 ## 3. Domain model
 
@@ -46,12 +53,12 @@ checked by `ArchitectureTest`. What the distribution added:
 | Data                                                      | Kept by                                                                 | Why                                                                         |
 | --------------------------------------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | Aircraft models, maintenance templates, maintenance parts | **every replica** (catalog)                                             | Few, rarely change, and needed to register aircraft and maintenance records |
-| Aircraft                                                  | the replica that created it (**home**) and the **next one** in the ring | Partitioned data: a replica may not have an aircraft and must ask its peers |
-| Maintenance records                                       | home and next replica                                                   | Same as aircraft                                                            |
-| Flight copies (from flight-ops)                           | home and next replica                                                   | Same as aircraft                                                            |
+| Aircraft                                                  | the **event store** (PostgreSQL) shared by the replicas; each replica keeps a projection of all of them | One place checks the expected version ([ADR 0009](../adr/0009-aircraft-event-sourcing.md)) |
+| Maintenance records                                       | the replica that created it (**home**) and the **next one** in the ring | Partitioned data: a replica may not have a record and must ask its peers    |
+| Flight copies (from flight-ops)                           | home and next replica                                                   | Same as maintenance records                                                 |
 
-Ring: `aircraft-maintenance-0 → 1 → 2 → 0`. Two copies of every record: any one replica can be lost
-without losing data.
+Ring: `aircraft-maintenance-0 → 1 → 2 → 0`. Two copies of every partitioned record: any one replica can
+be lost without losing data.
 
 ## 5. Contracts it offers
 
@@ -59,11 +66,11 @@ without losing data.
 | --- | --------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | C1  | airports-routes, flight-ops | `GET /internal/aircrafts/{reg}`        | registration, model, status, seat capacity, range, fuel consumption; 404 if no replica holds it             |
 | C3  | airports-routes             | `GET /internal/aircraft-models/{name}` | 200 with the manufacturer if the model exists, 404 if not                                                   |
-| C4  | flight-ops                  | `PUT /internal/flights/{id}`           | 200 stored (idempotent); 404 the aircraft does not exist; 409 the aircraft is inactive or under maintenance |
+| C4  | flight-ops                  | `PUT /internal/flights/{id}`           | 200 stored (idempotent); 404 the aircraft does not exist; 409 the aircraft is inactive, under maintenance, or refused by the rules of T3 ([ADR 0010](../adr/0010-aircraft-reservation-t3.md)) |
 
-All are commands or queries over HTTP, with the user's token (no events in Assignment 1); the C4
-copies that flight-ops sends outside a user's request (start-up, retried compensations) carry its
-service token instead. Through the virtual IP, `/internal/**` answers 404: only services inside the
+The table shows the contracts over HTTP, used when events are off: each call carries the token of the
+calling service ([ADR 0005](../adr/0005-service-token-or-user-token.md)). With events on, as deployed,
+the same contracts go through RabbitMQ (section 11). Through the virtual IP, `/internal/**` answers 404: only services inside the
 cluster reach it.
 
 ## 6. Scenarios
@@ -102,15 +109,18 @@ when data may be missing (both holders of some records did not answer).
 | Replica restarts (disk kept)         | Asks its peers for what changed before reporting ready                                             |
 | Replica reborn empty on another node | Recovers the catalogs and its records from the peers before reporting ready                        |
 | Other services down                  | Nothing here depends on them                                                                       |
+| Event store (PostgreSQL) down        | No aircraft can change; in k3s the replicas leave the entry, which answers 503 (ADR 0009)          |
 
 ## 9. Security
 
-- Every request needs a JWT issued by login, validated here without calling login.
-- Access by role (`SecurityConfig`), the same rules as the monolith.
-- `/internal/replicas/**` (replication between replicas): role SERVICE only.
-- `/internal/**` (C1, C3, C4): authenticated with the user's token forwarded by the calling service
-  (or flight-ops' service token for C4 copies outside a user's request); not reachable through the
-  virtual IP (404 at the entry).
+- Every request needs a JWT issued by Keycloak, validated here without calling it.
+- Access by role (`SecurityConfig`), the rules of the monolith plus the roles of Assignment 3. Every
+  endpoint is in the [access-control matrix](../security.md).
+- `/internal/replicas/**` (replication between replicas): only the token of aircraft-maintenance itself.
+- `/internal/**` (C1, C3, C4): only the token of a service, never a user's; C4 only from flight-ops. Not
+  reachable through the virtual IP (404 at the entry).
+- Connections between services and replicas use mutual TLS, and RabbitMQ accepts only TLS
+  ([ADR 0006](../adr/0006-mutual-tls.md)).
 - Every log line carries the replica and the correlation id.
 
 ## 10. Known limitations
@@ -119,7 +129,7 @@ Those of the whole system: [system documentation, section 13](../README.md#13-kn
 
 ## 11. Assignment 2: events and read model
 
-With `EVENTS_ENABLED=true` (the k3s deployment); the whole picture is in
+With `EVENTS_ENABLED=true` (both deployments, compose and k3s); the whole picture is in
 [`../assignment-2.md`](../assignment-2.md).
 
 | Routing key (`aircraft-maintenance.events`) | `data`                                                                                    | Read by                                                 |

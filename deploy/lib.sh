@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Shared by setup.sh and failure-test.sh: the configuration and how to reach the nodes.
-# Needs bash, ssh and curl on this computer.
+# Needs bash, ssh and curl on this computer (docker instead of ssh with MACHINES=docker).
 
 DEPLOY_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CONFIG=${CONFIG:-$DEPLOY_DIR/config.sh}
@@ -34,12 +34,14 @@ log() { printf '\n==> %s\n' "$*"; }
 on_node() {   # on_node IP COMMAND...
   local ip=$1
   shift
+  if [ "$MACHINES" = docker ]; then docker exec -i "$K3S_CONTAINER" sh -euc "$*"; return; fi
   "${NODE_SSH[@]}" "$NODE_USER@$ip" "sudo bash -euo pipefail -c $(printf '%q' "$*")"
 }
 
 # kubectl on the first node that answers (the control plane runs on every node).
 kube() {
   local ip
+  if [ "$MACHINES" = docker ]; then docker exec -i "$K3S_CONTAINER" kubectl "$@"; return; fi
   for ip in "${NODE_IPS[@]}"; do
     # The probe must not read stdin: that is where "kube apply -f -" gets the manifest.
     if "${NODE_SSH[@]}" "$NODE_USER@$ip" true < /dev/null 2> /dev/null; then
@@ -51,16 +53,20 @@ kube() {
   return 1
 }
 
-# The entries' certificate (HTTPS on the virtual IPs, made by setup.sh), saved here for the clients
-# on this computer to trust it: it is self-signed.
+# The group's CA, which signed the certificates that clients see (the entries' and Keycloak's), saved
+# here for the clients on this computer to trust it.
 ENTRY_CERT=$DEPLOY_DIR/entry.crt
 save_entry_cert() {
-  kube -n aisafe get secret entry-tls -o 'jsonpath={.data.tls\.crt}' | base64 -d > "$ENTRY_CERT.new"
-  mv "$ENTRY_CERT.new" "$ENTRY_CERT"
+  kube -n aisafe get secret tls-entry -o 'jsonpath={.data.ca\.crt}' | base64 -d > "$ENTRY_CERT.$$"
+  mv "$ENTRY_CERT.$$" "$ENTRY_CERT"
 }
 
-# Every node ready and without the vigia's marks, every pod of AISafe running and ready, and one
-# replica of each service (and one login) per node.
+# RabbitMQ: a cluster of three brokers needs three nodes; with fewer, a single broker.
+BROKERS=3
+[ "${#NODE_IPS[@]}" -ge 3 ] || BROKERS=1
+
+# Every node ready and without the vigia's marks, every pod of AISafe running and ready, three
+# replicas of each service, and at least one on every node.
 system_normal() {
   local nodes pods app
   # One line per node: "True" when ready, then its marks.
@@ -71,8 +77,9 @@ system_normal() {
   # RESTARTS column ("4 (2h ago)") has spaces once a pod restarted, and shifts the columns after it.
   pods=$(kube -n aisafe get pods --no-headers -o 'custom-columns=NAME:.metadata.name,PHASE:.status.phase,READY:.status.containerStatuses[*].ready,DELETING:.metadata.deletionTimestamp,NODE:.spec.nodeName' 2> /dev/null) || return 1
   awk '{ if ($2 != "Running" || $3 !~ /^true(,true)*$/ || $4 != "<none>") bad = 1 } END { exit bad }' <<< "$pods" || return 1
-  for app in aircraft-maintenance airports-routes flight-ops login rabbitmq; do
-    [ "$(grep -c "^$app-[0-9]" <<< "$pods")" -eq "${#NODE_IPS[@]}" ] || return 1
+  [ "$(grep -c "^rabbitmq-[0-9]" <<< "$pods")" -eq "$BROKERS" ] || return 1
+  for app in aircraft-maintenance airports-routes flight-ops; do
+    [ "$(grep -c "^$app-[0-9]" <<< "$pods")" -eq 3 ] || return 1
     [ "$(awk -v a="^$app-[0-9]" '$1 ~ a { print $5 }' <<< "$pods" | sort -u | wc -l)" -eq "${#NODE_IPS[@]}" ] || return 1
   done
 }

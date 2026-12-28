@@ -1,6 +1,7 @@
 package aisafe.shared.infrastructure.replication;
 
 import aisafe.shared.infrastructure.peers.PeerClient;
+import aisafe.shared.infrastructure.security.ServiceTokenException;
 import aisafe.shared.infrastructure.security.ServiceTokens;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -101,7 +102,13 @@ public class OutboxDispatcher {
 
     private boolean deliver(OutboxEntry entry, ReplicaRing.Member member) {
         HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(serviceTokens.current());
+        try {
+            headers.setBearerAuth(serviceTokens.current());
+        } catch (ServiceTokenException e) {
+            // Not the peer's fault, so not an attempt; and the change is already committed, so not an error either
+            log.warn("Replication {} {} to {} waits for a service token", entry.getMethod(), entry.getPath(), member.nodeId());
+            return false;
+        }
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpMethod method = HttpMethod.valueOf(entry.getMethod());
         byte[] body = entry.getBody() == null ? null : entry.getBody().getBytes(StandardCharsets.UTF_8);

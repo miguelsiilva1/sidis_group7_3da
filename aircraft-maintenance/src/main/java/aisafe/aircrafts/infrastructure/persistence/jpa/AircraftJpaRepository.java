@@ -1,10 +1,5 @@
 package aisafe.aircrafts.infrastructure.persistence.jpa;
 
-import aisafe.aircrafts.infrastructure.readmodel.AircraftProjection;
-import aisafe.shared.infrastructure.messaging.EventPublisher;
-import aisafe.shared.infrastructure.replication.Replicator;
-import aisafe.aircrafts.infrastructure.replication.AircraftReplicaHandler;
-import aisafe.aircrafts.infrastructure.replication.AircraftReplica;
 import aisafe.aircrafts.domain.*;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
@@ -19,15 +14,10 @@ public class AircraftJpaRepository implements AircraftRepository {
 
     private final SpringDataAircraftRepository springRepo;
     private final SpringDataAircraftModelRepository modelSpringRepo;
-    private final Replicator replicator;
-    private final EventPublisher events;
 
-    public AircraftJpaRepository(SpringDataAircraftRepository springRepo, SpringDataAircraftModelRepository modelSpringRepo,
-                                 Replicator replicator, EventPublisher events) {
+    public AircraftJpaRepository(SpringDataAircraftRepository springRepo, SpringDataAircraftModelRepository modelSpringRepo) {
         this.springRepo = springRepo;
         this.modelSpringRepo = modelSpringRepo;
-        this.replicator = replicator;
-        this.events = events;
     }
 
     @Override
@@ -70,12 +60,9 @@ public class AircraftJpaRepository implements AircraftRepository {
             newJpaData.setVersion(existingEntity.getVersion());
         }
 
-        AircraftJpaEntity saved = springRepo.saveAndFlush(newJpaData);
-        // Record: copied to the other holder (home replica and its successor)
-        replicator.recordSaved(AircraftReplicaHandler.TYPE, aircraft.getRegistrationNumber().getNumber(),
-                AircraftReplica.from(aircraft), saved.getVersion());
-        events.changed(AircraftReplicaHandler.TYPE, AircraftProjection.ENTITY, existingEntity != null ? "updated" : "created",
-                aircraft.getRegistrationNumber().getNumber(), aircraft.getStatus(), saved.getVersion(), AircraftReplica.from(aircraft));
+        // Written only by the projection of the event store (AircraftTableProjection), on every
+        // replica: no A1 replication and no aircraft.* event from here (AircraftEventPublication)
+        springRepo.saveAndFlush(newJpaData);
         return aircraft;
     }
 
@@ -91,8 +78,5 @@ public class AircraftJpaRepository implements AircraftRepository {
         AircraftJpaEntity jpaEntity = springRepo.findByRegistrationNumber(new RegistrationNumberJpaEmbeddable(aircraft.getRegistrationNumber().getNumber()))
                 .orElseThrow(() -> new AircraftNotFoundException("Aircraft not found: " + aircraft.getRegistrationNumber().getNumber()));
         springRepo.delete(jpaEntity);
-        replicator.recordDeleted(AircraftReplicaHandler.TYPE, aircraft.getRegistrationNumber().getNumber());
-        events.changed(AircraftReplicaHandler.TYPE, AircraftProjection.ENTITY, "deleted",
-                aircraft.getRegistrationNumber().getNumber(), null, null, null);
     }
 }

@@ -1,0 +1,78 @@
+{
+  "consumer" : "flight-ops",
+  "provider" : "airports-routes",
+  "method" : "aisafe.routes.v1.RouteQueries/GetRoute",
+  "anyValue" : [ "estimatedFlightTime", "minimumCapacity", "minimumRange", "distanceKm" ],
+  "interactions" : [ {
+    "description" : "a query for an active route",
+    "providerState" : "the route OPO-LIS is active",
+    "request" : {
+      "message" : {
+        "originIataCode" : "OPO",
+        "destinationIataCode" : "LIS"
+      },
+      "wire" : "CgNPUE8SA0xJUw=="
+    },
+    "response" : {
+      "status" : "OK",
+      "message" : {
+        "originIataCode" : "OPO",
+        "destinationIataCode" : "LIS",
+        "status" : "ROUTE_STATUS_ACTIVE",
+        "estimatedFlightTime" : 45,
+        "minimumCapacity" : 100,
+        "minimumRange" : 280.0,
+        "distanceKm" : 277.0
+      },
+      "wire" : "CgNPUE8SA0xJUxgBIC0oZDEAAAAAAIBxQDkAAAAAAFBxQA=="
+    }
+  }, {
+    "description" : "a query for a route that is not active",
+    "providerState" : "the route OPO-MAD is not active",
+    "request" : {
+      "message" : {
+        "originIataCode" : "OPO",
+        "destinationIataCode" : "MAD"
+      },
+      "wire" : "CgNPUE8SA01BRA=="
+    },
+    "response" : {
+      "status" : "OK",
+      "message" : {
+        "originIataCode" : "OPO",
+        "destinationIataCode" : "MAD",
+        "status" : "ROUTE_STATUS_INACTIVE",
+        "estimatedFlightTime" : 90,
+        "minimumCapacity" : 100,
+        "minimumRange" : 850.0,
+        "distanceKm" : 437.0
+      },
+      "wire" : "CgNPUE8SA01BRBgCIFooZDEAAAAAAJCKQDkAAAAAAFB7QA=="
+    }
+  }, {
+    "description" : "a query for a route that does not exist",
+    "providerState" : "there is no route OPO-CDG",
+    "request" : {
+      "message" : {
+        "originIataCode" : "OPO",
+        "destinationIataCode" : "CDG"
+      },
+      "wire" : "CgNPUE8SA0NERw=="
+    },
+    "response" : {
+      "status" : "NOT_FOUND"
+    }
+  }, {
+    "description" : "a query with a code that is not an IATA code",
+    "request" : {
+      "message" : {
+        "originIataCode" : "OPO",
+        "destinationIataCode" : "NOWHERE"
+      },
+      "wire" : "CgNPUE8SB05PV0hFUkU="
+    },
+    "response" : {
+      "status" : "INVALID_ARGUMENT"
+    }
+  } ]
+}

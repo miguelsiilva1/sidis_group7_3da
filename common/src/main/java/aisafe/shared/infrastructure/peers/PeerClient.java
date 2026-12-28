@@ -1,5 +1,6 @@
 package aisafe.shared.infrastructure.peers;
 
+import aisafe.shared.infrastructure.security.InternalHttp;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -61,7 +62,8 @@ public class PeerClient {
                       @Value("${aisafe.peers.backoff-ms:100}") long backoffMs,
                       @Value("${aisafe.peers.breaker.failures:3}") int breakerFailures,
                       @Value("${aisafe.peers.breaker.open-ms:10000}") long breakerOpenMs,
-                      @Value("${aisafe.peers.write-timeout-ms:10000}") long writeTimeoutMs) {
+                      @Value("${aisafe.peers.write-timeout-ms:10000}") long writeTimeoutMs,
+                      InternalHttp http) {
         this.nodeId = nodeId;
         this.peers = peers.stream()
                 .map(String::trim)
@@ -72,9 +74,7 @@ public class PeerClient {
         this.backoffMs = backoffMs;
         this.breakerFailures = breakerFailures;
         this.breakerOpenFor = Duration.ofMillis(breakerOpenMs);
-        HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofMillis(connectTimeoutMs))
-                .build();
+        HttpClient httpClient = http.client(Duration.ofMillis(connectTimeoutMs));
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofMillis(readTimeoutMs));
         this.restClient = RestClient.builder().requestFactory(requestFactory).build();

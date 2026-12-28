@@ -32,6 +32,9 @@ public class ScheduledFlightJpaEntity {
     @Column(nullable = false)
     private FlightStatus status;
 
+    @Column(name = "status_changed_at")
+    private OffsetDateTime statusChangedAt;
+
     @Column(name = "origin_iata_code", nullable = false, length = 3)
     private String originIataCode;
 

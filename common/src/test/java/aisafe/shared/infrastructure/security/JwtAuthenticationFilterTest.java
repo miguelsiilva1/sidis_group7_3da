@@ -77,6 +77,18 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void ensureTokenThatCannotBeVerifiedAnswers503AndGoesNoFurther() throws Exception {
+        when(request.getHeader("Authorization")).thenReturn("Bearer some-token");
+        when(tokenValidator.isTokenValid("some-token")).thenThrow(new TokenNotVerifiableException(null));
+
+        jwtAuthenticationFilter.doFilterInternal(request, response, filterChain);
+
+        verify(response).setStatus(503);
+        verify(response).setHeader("Retry-After", "5");
+        verifyNoInteractions(filterChain);
+    }
+
+    @Test
     void ensureValidBearerTokenSetsAuthentication() throws Exception {
         when(request.getHeader("Authorization")).thenReturn("Bearer valid-token");
         when(tokenValidator.isTokenValid("valid-token")).thenReturn(true);

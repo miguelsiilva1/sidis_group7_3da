@@ -1,6 +1,7 @@
 package aisafe.flights.infrastructure.readmodel;
 
 import aisafe.flights.application.FlightsAcrossReplicas;
+import aisafe.flights.domain.FlightStatus;
 import aisafe.flights.domain.ScheduledFlight;
 import aisafe.flights.infrastructure.replication.FlightReplica;
 import aisafe.shared.application.Versioned;
@@ -9,6 +10,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 /**
@@ -36,5 +38,23 @@ public class ReadModelFlights implements FlightsAcrossReplicas {
                     return new Versioned<>(flight, row.version() != null ? row.version() : flight.getVersion());
                 })
                 .toList();
+    }
+
+    @Override
+    public boolean hasOverlappingFlight(String aircraftId, OffsetDateTime departure, OffsetDateTime arrival) {
+        String target = aircraftId.trim();
+        for (String content : store.findContentsContaining(FlightProjection.ENTITY, target)) {
+            FlightReplica replica = objectMapper.readValue(content, FlightReplica.class);
+            if (replica.status() == FlightStatus.CANCELED) {
+                continue;
+            }
+            if (!target.equalsIgnoreCase(replica.aircraftRegistration())) {
+                continue;
+            }
+            if (replica.departureDateTime().isBefore(arrival) && replica.arrivalDateTime().isAfter(departure)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

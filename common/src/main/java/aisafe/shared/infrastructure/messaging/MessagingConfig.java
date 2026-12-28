@@ -2,6 +2,7 @@ package aisafe.shared.infrastructure.messaging;
 
 import aisafe.shared.infrastructure.readmodel.ExternalProjection;
 import aisafe.shared.infrastructure.readmodel.Projection;
+import aisafe.shared.infrastructure.replication.ReplicaRole;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Declarable;
@@ -43,6 +44,7 @@ import java.util.Set;
 public class MessagingConfig {
 
     static final int DELIVERY_LIMIT = 5;
+    static final int QUERY_REPLICA_QUEUE_EXPIRES_MS = 10 * 60 * 1000;
 
     private final String service;
 
@@ -75,11 +77,18 @@ public class MessagingConfig {
         return BindingBuilder.bind(deadLetterQueue).to(deadLetterExchange).with(service);
     }
 
-    /** One queue per replica (publish/subscribe): every replica gets every event. */
+    /**
+     * One queue per replica (publish/subscribe): every replica gets every event. The one of a query replica
+     * is deleted by RabbitMQ some time after the replica is gone, or it would keep every event for nobody.
+     */
     @Bean
-    Queue readModelQueue(@Value("${aisafe.node.id:local}") String nodeId) {
-        return withDeadLetter(QueueBuilder.durable(Messaging.readModelQueue(service, nodeId)).quorum()
-                .deliveryLimit(DELIVERY_LIMIT)).build();
+    Queue readModelQueue(@Value("${aisafe.node.id:local}") String nodeId, ReplicaRole role) {
+        QueueBuilder queue = withDeadLetter(QueueBuilder.durable(Messaging.readModelQueue(service, nodeId)).quorum()
+                .deliveryLimit(DELIVERY_LIMIT));
+        if (role.isQuery()) {
+            queue.expires(QUERY_REPLICA_QUEUE_EXPIRES_MS);
+        }
+        return queue.build();
     }
 
     /** One queue for the service (competing consumers): each command is taken by one replica. */

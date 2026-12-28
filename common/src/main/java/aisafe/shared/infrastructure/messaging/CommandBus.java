@@ -8,6 +8,7 @@ import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -31,25 +32,42 @@ public class CommandBus {
     private final ObjectMapper objectMapper;
     private final String service;
     private final long timeoutMs;
+    /** This service's user on RabbitMQ, which refuses a message that says it is from another one. */
+    private final String user;
 
     @Autowired
     public CommandBus(ConnectionFactory connectionFactory, ObjectMapper objectMapper,
                       @Value("${spring.application.name}") String service,
-                      @Value("${aisafe.commands.timeout-ms:5000}") long timeoutMs) {
-        this(replyTemplate(connectionFactory, timeoutMs), objectMapper, service, timeoutMs);
+                      @Value("${aisafe.commands.timeout-ms:5000}") long timeoutMs,
+                      ApplicationContext applicationContext) {
+        this(replyTemplate(connectionFactory, timeoutMs, applicationContext),
+                objectMapper, service, timeoutMs, connectionFactory.getUsername());
     }
 
-    CommandBus(RabbitTemplate rabbit, ObjectMapper objectMapper, String service, long timeoutMs) {
+    public CommandBus(ConnectionFactory connectionFactory, ObjectMapper objectMapper,
+                      String service, long timeoutMs) {
+        this(replyTemplate(connectionFactory, timeoutMs, null), objectMapper, service, timeoutMs,
+                connectionFactory.getUsername());
+    }
+
+    CommandBus(RabbitTemplate rabbit, ObjectMapper objectMapper, String service, long timeoutMs, String user) {
         this.rabbit = rabbit;
         this.objectMapper = objectMapper;
         this.service = service;
         this.timeoutMs = timeoutMs;
+        this.user = user;
     }
 
     /** A template of its own: the answer is awaited for as long as the command lives in the queue. */
-    private static RabbitTemplate replyTemplate(ConnectionFactory connectionFactory, long timeoutMs) {
+    private static RabbitTemplate replyTemplate(ConnectionFactory connectionFactory, long timeoutMs,
+                                                ApplicationContext applicationContext) {
         RabbitTemplate template = new RabbitTemplate(connectionFactory);
         template.setReplyTimeout(timeoutMs);
+        // Propagate W3C trace context (traceparent) over AMQP headers for distributed tracing (WP2).
+        if (applicationContext != null) {
+            template.setApplicationContext(applicationContext);
+            template.setObservationEnabled(true);
+        }
         return template;
     }
 
@@ -65,6 +83,7 @@ public class CommandBus {
         properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
         properties.setHeader(Messaging.COMMAND_TYPE_HEADER, type);
         properties.setHeader(Messaging.SENDER_HEADER, service);
+        properties.setUserId(user);
         String correlationId = MDC.get("correlationId");
         if (correlationId != null) {
             properties.setHeader(Messaging.CORRELATION_HEADER, correlationId);

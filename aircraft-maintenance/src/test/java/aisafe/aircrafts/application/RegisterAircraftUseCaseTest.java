@@ -1,42 +1,29 @@
 package aisafe.aircrafts.application;
 
-import aisafe.shared.application.PeerQueries;
-import aisafe.aircrafts.application.dtos.RegisterAircraftRequest;
-import aisafe.aircrafts.application.dtos.AircraftForServicesResponse;
 import aisafe.aircrafts.application.dtos.AircraftResponse;
+import aisafe.aircrafts.application.dtos.RegisterAircraftRequest;
 import aisafe.aircrafts.domain.*;
+import aisafe.aircrafts.domain.AircraftEvent.AircraftRegistered;
+import aisafe.aircrafts.domain.AircraftEvent.AircraftRemoved;
 import aisafe.shared.domain.DuplicateResourceException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.startsWith;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-@ExtendWith(MockitoExtension.class)
 class RegisterAircraftUseCaseTest {
 
-    @Mock
-    private AircraftRepository aircraftRepository;
+    private static final RegistrationNumber CS_TPA = new RegistrationNumber("CS-TPA");
 
-    @Mock
-    private AircraftModelRepository modelRepository;
-
-    @Mock
-    private PeerQueries peerQueries;
-
-    @InjectMocks
-    private RegisterAircraftUseCase registerAircraft;
+    private final AircraftModelRepository modelRepository = mock(AircraftModelRepository.class);
+    private final InMemoryAircraftEventStore eventStore = new InMemoryAircraftEventStore();
+    private final RegisterAircraftUseCase registerAircraft = new RegisterAircraftUseCase(eventStore, modelRepository);
 
     private AircraftModel model;
     private RegisterAircraftRequest request;
@@ -50,14 +37,13 @@ class RegisterAircraftUseCaseTest {
     @Test
     void ensureAircraftIsRegisteredSuccessfully() {
         when(modelRepository.findByModelName("A320")).thenReturn(Optional.of(model));
-        when(aircraftRepository.existsByRegistrationNumber(any())).thenReturn(false);
-        when(aircraftRepository.findVersionFor(any())).thenReturn(0L);
 
         AircraftResponse response = registerAircraft.execute(request);
 
-        assertNotNull(response);
         assertEquals("CS-TPA", response.registrationNumber());
-        verify(aircraftRepository, times(1)).save(any(Aircraft.class));
+        assertEquals(1L, response.version());
+        assertEquals(List.of(new AircraftRegistered("A320", LocalDate.of(2020, 1, 1), AircraftStatus.AVAILABLE, 150, 5000.0, List.of())),
+                eventStore.eventsOf(CS_TPA));
     }
 
     @Test
@@ -65,27 +51,28 @@ class RegisterAircraftUseCaseTest {
         when(modelRepository.findByModelName("A320")).thenReturn(Optional.empty());
 
         assertThrows(AircraftInvalidFieldException.class, () -> registerAircraft.execute(request));
-        verify(aircraftRepository, never()).save(any());
+        assertTrue(eventStore.eventsOf(CS_TPA).isEmpty());
     }
 
     @Test
     void ensureExceptionWhenRegistrationAlreadyExists() {
         when(modelRepository.findByModelName("A320")).thenReturn(Optional.of(model));
-        when(aircraftRepository.existsByRegistrationNumber(any())).thenReturn(true);
+        registerAircraft.execute(request);
 
         assertThrows(DuplicateResourceException.class, () -> registerAircraft.execute(request));
-        verify(aircraftRepository, never()).save(any());
+        assertEquals(1, eventStore.eventsOf(CS_TPA).size());
     }
 
     @Test
-    void ensureExceptionWhenRegistrationExistsOnAnotherReplica() {
+    void ensureRemovedAircraftCanBeRegisteredAgainInTheSameStream() {
         when(modelRepository.findByModelName("A320")).thenReturn(Optional.of(model));
-        when(aircraftRepository.existsByRegistrationNumber(any())).thenReturn(false);
-        when(peerQueries.fetchFirst(startsWith("/internal/aircrafts/"), eq(AircraftForServicesResponse.class)))
-                .thenReturn(Optional.of(new AircraftForServicesResponse("CS-TPA", "A320", AircraftStatus.AVAILABLE, 150, 5000.0, 4.0)));
+        registerAircraft.execute(request);
+        eventStore.append(CS_TPA, 1, List.of(new AircraftRemoved()));
 
-        assertThrows(DuplicateResourceException.class, () -> registerAircraft.execute(request));
-        verify(aircraftRepository, never()).save(any());
+        AircraftResponse response = registerAircraft.execute(request);
+
+        assertEquals(3L, response.version());
+        assertTrue(eventStore.load(CS_TPA).exists());
     }
 
     @Test
@@ -100,9 +87,8 @@ class RegisterAircraftUseCaseTest {
     void ensureExceptionWhenInvalidStatus() {
         RegisterAircraftRequest bogusRequest = new RegisterAircraftRequest("CS-TPA", "A320", LocalDate.of(2020, 1, 1), 150, 5000.0, "BOGUS", List.of());
         when(modelRepository.findByModelName("A320")).thenReturn(Optional.of(model));
-        when(aircraftRepository.existsByRegistrationNumber(any())).thenReturn(false);
 
         assertThrows(AircraftInvalidFieldException.class, () -> registerAircraft.execute(bogusRequest));
-        verify(aircraftRepository, never()).save(any());
+        assertTrue(eventStore.eventsOf(CS_TPA).isEmpty());
     }
 }

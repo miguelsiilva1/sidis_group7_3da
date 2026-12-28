@@ -1,0 +1,4126 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AISafe Aircraft & Maintenance API",
+    "description": "Aircraft, their models and maintenance in AISafe; the aircraft are event sourced (their past state and event history under /api/v3/aircraft).",
+    "version": "v3"
+  },
+  "servers": [
+    {
+      "url": "https://aircraft-maintenance",
+      "description": "Entry of the cluster"
+    }
+  ],
+  "security": [
+    {
+      "bearer-jwt": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Aircraft events",
+      "description": "Event Sourcing of the aircraft - Assignment 3"
+    },
+    {
+      "name": "Maintenance",
+      "description": "Aircraft Maintenance Management - WP#4"
+    },
+    {
+      "name": "Aircrafts",
+      "description": "Aircraft management - WP#1A"
+    },
+    {
+      "name": "Aircraft Models",
+      "description": "Aircraft Model configurations and catalog - WP#1A"
+    }
+  ],
+  "paths": {
+    "/api/v3/aircraft/projections/rebuild": {
+      "post": {
+        "tags": [
+          "Aircraft events"
+        ],
+        "summary": "Rebuild this replica's aircraft projection",
+        "description": "Empties the aircraft table of the replica that answers and replays every event of the store.",
+        "operationId": "rebuild",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/templates": {
+      "post": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Create maintenance template",
+        "description": "Registers a new maintenance template configuration in the system. (US115b)",
+        "operationId": "createMaintenanceTemplate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMaintenanceTemplateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Template created successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceTemplateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request data supplied",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceTemplateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceTemplateResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceTemplateResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/templates/import": {
+      "post": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Import maintenance templates",
+        "description": "Bulk imports maintenance templates from a CSV file.",
+        "operationId": "importMaintenanceTemplates",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "CSV file containing maintenance templates"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "All templates imported successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "207": {
+            "description": "Multi-Status: some templates imported successfully, some failed",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "All templates failed to import",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/records": {
+      "post": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Create a maintenance record",
+        "description": "Schedules or logs a new maintenance record for a specific aircraft. (US115a)",
+        "operationId": "createMaintenanceRecord",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMaintenanceRecordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Maintenance record created successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request data supplied",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aircraft, template, or part not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/records/import": {
+      "post": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Import maintenance records",
+        "description": "Bulk imports maintenance records from a CSV file.",
+        "operationId": "importMaintenanceRecords",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "CSV file containing maintenance records"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "All records imported successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "207": {
+            "description": "Multi-Status: some records imported successfully, some failed",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "All records failed to import",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/parts": {
+      "post": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Register a maintenance part",
+        "description": "Adds a new hardware component or part to the maintenance catalog. (US226)",
+        "operationId": "createMaintenancePart",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMaintenancePartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Part registered successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenancePartResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request data supplied",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenancePartResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenancePartResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenancePartResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/parts/import": {
+      "post": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Import maintenance parts",
+        "description": "Bulk imports maintenance parts from a CSV file.",
+        "operationId": "importMaintenanceParts",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "CSV file containing maintenance parts"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "All parts imported successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "207": {
+            "description": "Multi-Status: some parts imported successfully, some failed",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "All parts failed to import",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/aircrafts": {
+      "get": {
+        "tags": [
+          "Aircrafts"
+        ],
+        "summary": "Get all aircrafts with pagination",
+        "description": "Retrieves a paginated list of all aircrafts in the fleet.",
+        "operationId": "getAllAircraft",
+        "parameters": [
+          {
+            "name": "pageable",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Pageable"
+            }
+          },
+          {
+            "name": "assembler",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PagedResourcesAssemblerAircraftResponse"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelAircraftResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Aircrafts"
+        ],
+        "summary": "Register a new aircraft",
+        "description": "Creates a new aircraft profile configuration in the system. Requires Fleet Manager role. (US102)",
+        "operationId": "registerAircraft",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterAircraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Aircraft successfully registered",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request data supplied",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Aircraft with given registration number already exists",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/aircrafts/import": {
+      "post": {
+        "tags": [
+          "Aircrafts"
+        ],
+        "summary": "Bulk import aircrafts via CSV",
+        "operationId": "importAircrafts",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/aircraftModels": {
+      "get": {
+        "tags": [
+          "Aircraft Models"
+        ],
+        "summary": "Get all aircraft models with pagination",
+        "operationId": "getAllAircraftModels",
+        "parameters": [
+          {
+            "name": "pageable",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Pageable"
+            }
+          },
+          {
+            "name": "assembler",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PagedResourcesAssemblerAircraftModelResponse"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelAircraftModelResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Aircraft Models"
+        ],
+        "summary": "Register a new aircraft model (JSON, no image)",
+        "operationId": "createModelWithImage",
+        "parameters": [
+          {
+            "name": "modelName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "manufacturer",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "BOEING",
+                "AIRBUS",
+                "EMBRAER",
+                "BOMBARDIER",
+                "ATR",
+                "COMAC",
+                "SUKHOI",
+                "MITSUBISHI"
+              ]
+            }
+          },
+          {
+            "name": "maxRange",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "fuelCapacity",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "cruisingSpeed",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "maximumSeatingCapacity",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterAircraftModelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftModelResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/aircraftModels/import": {
+      "post": {
+        "tags": [
+          "Aircraft Models"
+        ],
+        "summary": "Bulk import aircraft models via CSV",
+        "operationId": "importModels",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/templates/{name}": {
+      "delete": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Delete a maintenance template",
+        "description": "Permanently removes a maintenance template by name. Requires Maintenance Technician or Admin role.",
+        "operationId": "deleteMaintenanceTemplate",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Name of the maintenance template",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Maintenance template deleted successfully"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "description": "Maintenance template not found"
+          },
+          "409": {
+            "description": "Maintenance template is in use by existing records"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Update maintenance template",
+        "description": "Updates details of an existing maintenance template.",
+        "operationId": "updateMaintenanceTemplate",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Name of the maintenance template",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMaintenanceTemplateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Template updated successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceTemplateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request data supplied",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceTemplateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceTemplateResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceTemplateResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Maintenance template not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceTemplateResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/records/{recordId}": {
+      "delete": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Delete a maintenance record",
+        "description": "Permanently removes a maintenance record by ID. Requires Maintenance Technician or Admin role.",
+        "operationId": "deleteMaintenanceRecord",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "UUID of the maintenance record",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Maintenance record deleted successfully"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "description": "Maintenance record not found"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Update maintenance record",
+        "description": "Updates the operational status and notes of an existing maintenance record. Requires the 'If-Match' header specifying the current resource version to perform Optimistic Concurrency Locking check. (US119)",
+        "operationId": "updateRecordStatusAndNotes",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "UUID of the maintenance record",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Current version entity state identifier for locking assessment",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMaintenanceRecordsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Record updated successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data or missing If-Match header",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Maintenance record not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict detected -- The resource version has changed or matches a concurrency collision state",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/parts/{partNumber}": {
+      "delete": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Delete a maintenance part",
+        "description": "Permanently removes a maintenance part by part number. Requires Maintenance Technician or Admin role.",
+        "operationId": "deleteMaintenancePart",
+        "parameters": [
+          {
+            "name": "partNumber",
+            "in": "path",
+            "description": "Part number of the maintenance part",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Maintenance part deleted successfully"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "description": "Maintenance part not found"
+          },
+          "409": {
+            "description": "Maintenance part is in use by existing records"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Update a maintenance part",
+        "description": "Updates details of an existing maintenance part.",
+        "operationId": "updateMaintenancePart",
+        "parameters": [
+          {
+            "name": "partNumber",
+            "in": "path",
+            "description": "Part number of the maintenance part",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMaintenancePartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Part updated successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenancePartResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request data supplied",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenancePartResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenancePartResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenancePartResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Maintenance part not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenancePartResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/aircrafts/{registrationStr}": {
+      "get": {
+        "tags": [
+          "Aircrafts"
+        ],
+        "summary": "Get aircraft details by registration number",
+        "description": "Returns complete technical and operational details for a specific aircraft using its unique registration identifier. (US103)",
+        "operationId": "getAircraftByRegistrationNumber",
+        "parameters": [
+          {
+            "name": "registrationStr",
+            "in": "path",
+            "description": "Unique registration number code of the aircraft (e.g. CS-TKA)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Aircraft details found and returned",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aircraft not found with specified registration number",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Aircrafts"
+        ],
+        "summary": "Delete an aircraft",
+        "description": "Permanently removes an aircraft by registration number. Requires ATCC or Admin role.",
+        "operationId": "deleteAircraft",
+        "parameters": [
+          {
+            "name": "registrationStr",
+            "in": "path",
+            "description": "Unique registration number of the aircraft (e.g. CS-TKA)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Aircraft deleted successfully"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "description": "Aircraft not found"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Aircrafts"
+        ],
+        "summary": "Update aircraft details and status",
+        "description": "Updates the technical details and/or the operational status of an existing aircraft. Requires the 'If-Match' header specifying the current resource version to perform Optimistic Concurrency Locking check. (US105)",
+        "operationId": "updateAircraft",
+        "parameters": [
+          {
+            "name": "registrationStr",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAircraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Aircraft details updated successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request data supplied",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aircraft not found with specified registration number",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict detected -- The resource version has changed or matches a concurrency collision state",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/aircraftModels/{modelName}": {
+      "get": {
+        "tags": [
+          "Aircraft Models"
+        ],
+        "summary": "Get aircraft model details by name",
+        "description": "Returns complete technical details for a specific aircraft model.",
+        "operationId": "getAircraftModelByName",
+        "parameters": [
+          {
+            "name": "modelName",
+            "in": "path",
+            "description": "Unique Name of the aircraft model (e.g. Boeing 737 MAX)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Aircraft model details found and returned",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftModelResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftModelResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftModelResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aircraft model not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftModelResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Aircraft Models"
+        ],
+        "summary": "Delete an aircraft model",
+        "description": "Permanently removes an aircraft model by name. Requires Backoffice Operator or Admin role.",
+        "operationId": "deleteModel",
+        "parameters": [
+          {
+            "name": "modelName",
+            "in": "path",
+            "description": "Unique Name of the aircraft model",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Aircraft model deleted successfully"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient permissions"
+          },
+          "404": {
+            "description": "Aircraft model not found"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Aircraft Models"
+        ],
+        "summary": "Update aircraft model details",
+        "description": "Updates specific details of an existing aircraft model. Only provided fields will be updated.",
+        "operationId": "updateAircraftModel",
+        "parameters": [
+          {
+            "name": "modelName",
+            "in": "path",
+            "description": "Unique Name of the aircraft model (e.g. Boeing 737 MAX)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAircraftModelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Aircraft model updated successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftModelResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request data supplied",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftModelResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftModelResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftModelResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aircraft model not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftModelResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/aircraftModels/{modelName}/image": {
+      "get": {
+        "tags": [
+          "Aircraft Models"
+        ],
+        "summary": "Get the image of an aircraft model as raw bytes",
+        "operationId": "getImage",
+        "parameters": [
+          {
+            "name": "modelName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Aircraft Models"
+        ],
+        "summary": "Upload or replace the image for an aircraft model",
+        "operationId": "updateImage",
+        "parameters": [
+          {
+            "name": "modelName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "image"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftModelResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v3/aircraft/{registration}/state": {
+      "get": {
+        "tags": [
+          "Aircraft events"
+        ],
+        "summary": "State of an aircraft at an instant",
+        "description": "Replays the aircraft's events up to that instant, from the latest snapshot before it. Without at, now.",
+        "operationId": "state",
+        "parameters": [
+          {
+            "name": "registration",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "description": "ISO-8601 instant, e.g. 2026-12-23T10:15:30Z",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AircraftStateResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v3/aircraft/{registration}/events": {
+      "get": {
+        "tags": [
+          "Aircraft events"
+        ],
+        "summary": "Events of an aircraft",
+        "description": "Every event of the aircraft's stream, oldest first, with the principal that caused it (audit trail).",
+        "operationId": "events",
+        "parameters": [
+          {
+            "name": "registration",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AircraftEventResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/records/turnaround/model/{modelName}": {
+      "get": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Get average maintenance turnaround by aircraft model",
+        "description": "Returns the average turnaround time in hours for completed maintenance records of the given aircraft model. (US221)",
+        "operationId": "getAverageTurnaroundByModel",
+        "parameters": [
+          {
+            "name": "modelName",
+            "in": "path",
+            "description": "Aircraft model name (e.g. Airbus A320neo)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Turnaround report returned",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AverageTurnaroundByModelResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AverageTurnaroundByModelResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AverageTurnaroundByModelResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aircraft model not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AverageTurnaroundByModelResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/records/search": {
+      "get": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Search maintenance records",
+        "description": "Returns a paginated list of maintenance records matching the given optional filters. (US218)",
+        "operationId": "searchMaintenanceRecords",
+        "parameters": [
+          {
+            "name": "registration",
+            "in": "query",
+            "description": "Aircraft registration number (e.g. CS-TKA)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Start date lower bound (ISO 8601 datetime, e.g. 2026-01-01T00:00:00)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Start date upper bound (ISO 8601 datetime, e.g. 2026-12-31T23:59:59)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "component",
+            "in": "query",
+            "description": "Maintenance component (ENGINE, AIRFRAME, AVIONICS, INTERIOR, EXTERIOR)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ENGINE",
+                "AIRFRAME",
+                "AVIONICS",
+                "INTERIOR",
+                "EXTERIOR"
+              ]
+            }
+          },
+          {
+            "name": "pageable",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Pageable"
+            }
+          },
+          {
+            "name": "assembler",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PagedResourcesAssemblerMaintenanceRecordResponse"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Records retrieved successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter value",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/records/ongoing": {
+      "get": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Get ongoing maintenance activities",
+        "description": "Returns a paginated list of all maintenance records currently in progress across the fleet, ordered by start date descending. (US219)",
+        "operationId": "getOngoingMaintenance",
+        "parameters": [
+          {
+            "name": "pageable",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Pageable"
+            }
+          },
+          {
+            "name": "assembler",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PagedResourcesAssemblerMaintenanceRecordResponse"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ongoing records retrieved successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/records/hours": {
+      "get": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Get total maintenance hours",
+        "description": "Calculates and returns the total amount of maintenance hours performed across the entire fleet. (US117)",
+        "operationId": "getTotalMaintenanceHoursInFleet",
+        "responses": {
+          "200": {
+            "description": "Total hours calculated and returned",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelViewTotalMaintenanceHoursInFleetResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelViewTotalMaintenanceHoursInFleetResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelViewTotalMaintenanceHoursInFleetResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/records/due": {
+      "get": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Get aircraft due for maintenance",
+        "description": "Returns a list of all aircraft that are currently due for maintenance based on flight hours or elapsed calendar days. (US222)",
+        "operationId": "getDueAircraft",
+        "parameters": [
+          {
+            "name": "pageable",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Pageable"
+            }
+          },
+          {
+            "name": "assembler",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PagedResourcesAssemblerMaintenanceDueAircraftResponse"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of due aircraft returned successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelMaintenanceDueAircraftResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelMaintenanceDueAircraftResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelMaintenanceDueAircraftResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/records/cost/model/{modelName}": {
+      "get": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Get maintenance cost by aircraft model",
+        "description": "Returns the total maintenance cost aggregated across all aircraft of the given model. (US220)",
+        "operationId": "getCostByModel",
+        "parameters": [
+          {
+            "name": "modelName",
+            "in": "path",
+            "description": "Aircraft model name (e.g. A320)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cost report returned",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceCostByModelResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceCostByModelResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceCostByModelResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aircraft model not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceCostByModelResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/records/cost/aircraft/{registrationNumber}": {
+      "get": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Get maintenance cost by aircraft",
+        "description": "Returns the total maintenance cost for a specific aircraft. (US220)",
+        "operationId": "getCostByAircraft",
+        "parameters": [
+          {
+            "name": "registrationNumber",
+            "in": "path",
+            "description": "Aircraft registration number (e.g. CS-TKA)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cost report returned",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceCostByAircraftResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceCostByAircraftResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceCostByAircraftResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aircraft not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceCostByAircraftResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/records/aircraft/{registrationNumber}": {
+      "get": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Get maintenance records by aircraft",
+        "description": "Returns a paginated list of all maintenance records associated with a specific aircraft registration number. (US116)",
+        "operationId": "getAllMaintenanceRecordsForAircraft",
+        "parameters": [
+          {
+            "name": "registrationNumber",
+            "in": "path",
+            "description": "Unique registration number code of the aircraft (e.g. CS-TKA)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageable",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Pageable"
+            }
+          },
+          {
+            "name": "assembler",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PagedResourcesAssemblerViewAllMaintenanceRecordsResponse"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Records retrieved successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelViewAllMaintenanceRecordsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelViewAllMaintenanceRecordsResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelViewAllMaintenanceRecordsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aircraft not found",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelViewAllMaintenanceRecordsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/maintenance/parts/search": {
+      "get": {
+        "tags": [
+          "Maintenance"
+        ],
+        "summary": "Search maintenance parts",
+        "description": "Search parts by part number, name, and/or component. Use ?lowStock=true for stock alerts. Requires Maintenance Supervisor role. (US226)",
+        "operationId": "searchParts",
+        "parameters": [
+          {
+            "name": "partNumber",
+            "in": "query",
+            "description": "Filter by part number (partial match)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "Filter by name (partial match)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "component",
+            "in": "query",
+            "description": "Filter by component",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ENGINE",
+                "AIRFRAME",
+                "AVIONICS",
+                "INTERIOR",
+                "EXTERIOR"
+              ]
+            }
+          },
+          {
+            "name": "lowStock",
+            "in": "query",
+            "description": "Only show parts with stock below threshold",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "pageable",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Pageable"
+            }
+          },
+          {
+            "name": "assembler",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PagedResourcesAssemblerMaintenancePartResponse"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Search results returned",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelMaintenancePartResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelMaintenancePartResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelMaintenancePartResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/aircrafts/{registrationStr}/utilization": {
+      "get": {
+        "tags": [
+          "Aircrafts"
+        ],
+        "summary": "Get aircraft utilization rates over time",
+        "description": "Returns daily flight hours and utilization percentage for an aircraft in a given date range. (US223)",
+        "operationId": "getAircraftUtilization",
+        "parameters": [
+          {
+            "name": "registrationStr",
+            "in": "path",
+            "description": "Unique registration number code of the aircraft (e.g. CS-TKA)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "startDate",
+            "in": "query",
+            "description": "Start date (YYYY-MM-DD)",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "endDate",
+            "in": "query",
+            "description": "End date (YYYY-MM-DD)",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Utilization rates returned successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelUtilizationDataPointResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelUtilizationDataPointResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelUtilizationDataPointResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aircraft not found with specified registration number",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelUtilizationDataPointResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/aircrafts/{registrationStr}/operational-hours": {
+      "get": {
+        "tags": [
+          "Aircrafts"
+        ],
+        "summary": "Calculate total operational hours",
+        "description": "Calculates the total operational hours for a specific aircraft based on completed flights. (US206)",
+        "operationId": "getOperationalHours",
+        "parameters": [
+          {
+            "name": "registrationStr",
+            "in": "path",
+            "description": "Unique registration number code of the aircraft (e.g. CS-TKA)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Total operational hours calculated successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftOperationalHoursResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftOperationalHoursResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftOperationalHoursResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Aircraft not found with specified registration number",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelAircraftOperationalHoursResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/aircrafts/search": {
+      "get": {
+        "tags": [
+          "Aircrafts"
+        ],
+        "summary": "Search and filter aircrafts",
+        "description": "Advanced search that filters aircraft profiles dynamically by model name, current status, year of manufacturing, or specific feature with pagination support. (US104, US224)",
+        "operationId": "searchAircrafts",
+        "parameters": [
+          {
+            "name": "modelName",
+            "in": "query",
+            "description": "Filter by technical model name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by aircraft current operational status",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AVAILABLE",
+                "INACTIVE",
+                "UNDER_MAINTENANCE",
+                "IN_FLIGHT"
+              ]
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "description": "Filter by the exact year the aircraft was manufactured",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "feature",
+            "in": "query",
+            "description": "Filter by a specific feature (e.g., 'WiFi')",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageable",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Pageable"
+            }
+          },
+          {
+            "name": "assembler",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PagedResourcesAssemblerSearchAircraftUseCaseResponse"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Search results returned successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelSearchAircraftUseCaseResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelSearchAircraftUseCaseResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelEntityModelSearchAircraftUseCaseResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/aircrafts/fleet-status": {
+      "get": {
+        "tags": [
+          "Aircrafts"
+        ],
+        "summary": "View fleet status overview",
+        "description": "Returns all aircraft grouped by their current operational status (AVAILABLE, UNDER_MAINTENANCE, IN_FLIGHT, INACTIVE). Provides a real-time fleet-wide availability snapshot. (US205)",
+        "operationId": "getFleetStatus",
+        "responses": {
+          "200": {
+            "description": "Fleet status overview returned successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelFleetStatusResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelFleetStatusResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelFleetStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/aircraftModels/top-utilized": {
+      "get": {
+        "tags": [
+          "Aircraft Models"
+        ],
+        "summary": "Get top 5 most utilized aircraft models",
+        "description": "Returns the top 5 most utilized aircraft models based on total flight hours or number of assignments. (US204)",
+        "operationId": "getTopUtilizedModels",
+        "parameters": [
+          {
+            "name": "criteria",
+            "in": "query",
+            "description": "Criteria for utilization ranking: 'HOURS' or 'ASSIGNMENTS'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Top utilized models returned successfully",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelTopUtilizedModelResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid criteria supplied",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelTopUtilizedModelResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelTopUtilizedModelResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionModelEntityModelTopUtilizedModelResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CreateMaintenanceTemplateRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "templateType": {
+            "type": "string",
+            "enum": [
+              "INSPECTION",
+              "SCHEDULED_MAINTENANCE",
+              "OVERHAUL",
+              "MODIFICATION"
+            ]
+          },
+          "applicableModels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "checklist": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "intervalFlightHours": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "intervalDays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "applicableModels",
+          "checklist",
+          "intervalDays",
+          "intervalFlightHours",
+          "name",
+          "templateType"
+        ]
+      },
+      "EntityModelMaintenanceTemplateResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "MaintenanceTemplateResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateMaintenanceRecordRequest": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expectedDuration": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "notes": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PLANNED",
+              "IN_PROGRESS",
+              "COMPLETED",
+              "CANCELED"
+            ]
+          },
+          "registrationNumber": {
+            "type": "string",
+            "minLength": 1
+          },
+          "components": {
+            "type": "array",
+            "description": "Components covered by this maintenance event",
+            "items": {
+              "type": "string",
+              "description": "Components covered by this maintenance event",
+              "enum": [
+                "ENGINE",
+                "AIRFRAME",
+                "AVIONICS",
+                "INTERIOR",
+                "EXTERIOR"
+              ]
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "cost": {
+            "type": "number",
+            "minimum": 0.0
+          }
+        },
+        "required": [
+          "components",
+          "cost",
+          "description",
+          "expectedDuration",
+          "parts",
+          "registrationNumber",
+          "startDate",
+          "status",
+          "template"
+        ]
+      },
+      "EntityModelMaintenanceRecordResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expectedDuration": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "partNumbers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "templateName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "aircraftRegistration": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "cost": {
+            "type": "number"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "CreateMaintenancePartRequest": {
+        "type": "object",
+        "properties": {
+          "partNumber": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string"
+          },
+          "stockQuantity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "minimumThreshold": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "component": {
+            "type": "string",
+            "enum": [
+              "ENGINE",
+              "AIRFRAME",
+              "AVIONICS",
+              "INTERIOR",
+              "EXTERIOR"
+            ]
+          }
+        },
+        "required": [
+          "component",
+          "minimumThreshold",
+          "name",
+          "partNumber",
+          "stockQuantity"
+        ]
+      },
+      "EntityModelMaintenancePartResponse": {
+        "type": "object",
+        "properties": {
+          "partNumber": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "stockQuantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minimumThreshold": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "component": {
+            "type": "string",
+            "enum": [
+              "ENGINE",
+              "AIRFRAME",
+              "AVIONICS",
+              "INTERIOR",
+              "EXTERIOR"
+            ]
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "MaintenancePartResponse": {
+        "type": "object",
+        "properties": {
+          "partNumber": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "stockQuantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minimumThreshold": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "component": {
+            "type": "string",
+            "enum": [
+              "ENGINE",
+              "AIRFRAME",
+              "AVIONICS",
+              "INTERIOR",
+              "EXTERIOR"
+            ]
+          }
+        }
+      },
+      "RegisterAircraftRequest": {
+        "type": "object",
+        "properties": {
+          "registrationNumber": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[A-Z]{2}-[A-Z]{3}$"
+          },
+          "modelName": {
+            "type": "string"
+          },
+          "manufacturingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "seatCapacity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "range": {
+            "type": "number",
+            "format": "double",
+            "minimum": 1.0
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "manufacturingDate",
+          "modelName",
+          "range",
+          "registrationNumber",
+          "seatCapacity",
+          "status"
+        ]
+      },
+      "EntityModelAircraftResponse": {
+        "type": "object",
+        "properties": {
+          "registrationNumber": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "manufacturer": {
+            "type": "string",
+            "enum": [
+              "BOEING",
+              "AIRBUS",
+              "EMBRAER",
+              "BOMBARDIER",
+              "ATR",
+              "COMAC",
+              "SUKHOI",
+              "MITSUBISHI"
+            ]
+          },
+          "manufacturingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "INACTIVE",
+              "UNDER_MAINTENANCE",
+              "IN_FLIGHT"
+            ]
+          },
+          "seatCapacity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "range": {
+            "type": "number",
+            "format": "double"
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "EntityModelAircraftModelResponse": {
+        "type": "object",
+        "properties": {
+          "modelName": {
+            "type": "string"
+          },
+          "manufacturer": {
+            "type": "string",
+            "enum": [
+              "BOEING",
+              "AIRBUS",
+              "EMBRAER",
+              "BOMBARDIER",
+              "ATR",
+              "COMAC",
+              "SUKHOI",
+              "MITSUBISHI"
+            ]
+          },
+          "fuelCapacity": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxRange": {
+            "type": "number",
+            "format": "double"
+          },
+          "cruisingSpeed": {
+            "type": "number",
+            "format": "double"
+          },
+          "hasImage": {
+            "type": "boolean"
+          },
+          "maximumSeatingCapacity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "RegisterAircraftModelRequest": {
+        "type": "object",
+        "properties": {
+          "modelName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "manufacturer": {
+            "type": "string",
+            "enum": [
+              "BOEING",
+              "AIRBUS",
+              "EMBRAER",
+              "BOMBARDIER",
+              "ATR",
+              "COMAC",
+              "SUKHOI",
+              "MITSUBISHI"
+            ]
+          },
+          "maxRange": {
+            "type": "number",
+            "format": "double",
+            "minimum": 1.0
+          },
+          "fuelCapacity": {
+            "type": "number",
+            "format": "double",
+            "minimum": 1.0
+          },
+          "cruisingSpeed": {
+            "type": "number",
+            "format": "double",
+            "minimum": 1.0
+          },
+          "maximumSeatingCapacity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "image": {
+            "type": "string",
+            "format": "byte"
+          },
+          "imageContentType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "cruisingSpeed",
+          "fuelCapacity",
+          "manufacturer",
+          "maxRange",
+          "maximumSeatingCapacity",
+          "modelName"
+        ]
+      },
+      "UpdateMaintenanceTemplateRequest": {
+        "type": "object",
+        "properties": {
+          "checklist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "intervalFlightHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "intervalDays": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "UpdateMaintenanceRecordsRequest": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "PLANNED",
+              "IN_PROGRESS",
+              "COMPLETED",
+              "CANCELED"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "UpdateMaintenancePartRequest": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "stockQuantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minimumThreshold": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "UpdateAircraftRequest": {
+        "type": "object",
+        "properties": {
+          "modelName": {
+            "type": "string"
+          },
+          "manufacturingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "seatCapacity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "range": {
+            "type": "number",
+            "format": "double"
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "UpdateAircraftModelRequest": {
+        "type": "object",
+        "properties": {
+          "cruisingSpeed": {
+            "type": "number",
+            "format": "double"
+          },
+          "fuelCapacity": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxRange": {
+            "type": "number",
+            "format": "double"
+          },
+          "maximumSeatingCapacity": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AircraftStateResponse": {
+        "type": "object",
+        "properties": {
+          "registrationNumber": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "modelName": {
+            "type": "string"
+          },
+          "manufacturingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "INACTIVE",
+              "UNDER_MAINTENANCE",
+              "IN_FLIGHT"
+            ]
+          },
+          "seatCapacity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "range": {
+            "type": "number",
+            "format": "double"
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AircraftDetailsChanged": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AircraftEvent"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "modelName": {
+                "type": "string"
+              },
+              "manufacturingDate": {
+                "type": "string",
+                "format": "date"
+              },
+              "seatCapacity": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "range": {
+                "type": "number",
+                "format": "double"
+              },
+              "features": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "AircraftEvent": {},
+      "AircraftEventResponse": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "type": {
+            "type": "string"
+          },
+          "schemaVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "data": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AircraftDetailsChanged"
+              },
+              {
+                "$ref": "#/components/schemas/AircraftRegistered"
+              },
+              {
+                "$ref": "#/components/schemas/AircraftRemoved"
+              },
+              {
+                "$ref": "#/components/schemas/AircraftStatusChanged"
+              }
+            ]
+          },
+          "principal": {
+            "type": "string"
+          },
+          "via": {
+            "type": "string"
+          },
+          "correlationId": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AircraftRegistered": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AircraftEvent"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "modelName": {
+                "type": "string"
+              },
+              "manufacturingDate": {
+                "type": "string",
+                "format": "date"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "AVAILABLE",
+                  "INACTIVE",
+                  "UNDER_MAINTENANCE",
+                  "IN_FLIGHT"
+                ]
+              },
+              "seatCapacity": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "range": {
+                "type": "number",
+                "format": "double"
+              },
+              "features": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "AircraftRemoved": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AircraftEvent"
+          }
+        ]
+      },
+      "AircraftStatusChanged": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AircraftEvent"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "AVAILABLE",
+                  "INACTIVE",
+                  "UNDER_MAINTENANCE",
+                  "IN_FLIGHT"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "AverageTurnaroundByModelResponse": {
+        "type": "object",
+        "properties": {
+          "modelName": {
+            "type": "string"
+          },
+          "averageHours": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "Pageable": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "sort": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PagedResourcesAssemblerMaintenanceRecordResponse": {
+        "type": "object",
+        "properties": {
+          "forceFirstAndLastRels": {
+            "type": "boolean",
+            "writeOnly": true
+          }
+        }
+      },
+      "PageMetadata": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PagedModelEntityModelMaintenanceRecordResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "maintenanceRecordResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceRecordResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMetadata"
+          }
+        }
+      },
+      "EntityModelViewTotalMaintenanceHoursInFleetResponse": {
+        "type": "object",
+        "properties": {
+          "totalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "PagedResourcesAssemblerMaintenanceDueAircraftResponse": {
+        "type": "object",
+        "properties": {
+          "forceFirstAndLastRels": {
+            "type": "boolean",
+            "writeOnly": true
+          }
+        }
+      },
+      "EntityModelMaintenanceDueAircraftResponse": {
+        "type": "object",
+        "properties": {
+          "registrationNumber": {
+            "type": "string"
+          },
+          "modelName": {
+            "type": "string"
+          },
+          "dueReason": {
+            "type": "string"
+          },
+          "accumulatedFlightHours": {
+            "type": "number",
+            "format": "double"
+          },
+          "elapsedDays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "templateName": {
+            "type": "string"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "PagedModelEntityModelMaintenanceDueAircraftResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "maintenanceDueAircraftResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntityModelMaintenanceDueAircraftResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMetadata"
+          }
+        }
+      },
+      "MaintenanceCostByModelResponse": {
+        "type": "object",
+        "properties": {
+          "modelName": {
+            "type": "string"
+          },
+          "totalCost": {
+            "type": "number"
+          }
+        }
+      },
+      "MaintenanceCostByAircraftResponse": {
+        "type": "object",
+        "properties": {
+          "aircraftRegistration": {
+            "type": "string"
+          },
+          "totalCost": {
+            "type": "number"
+          }
+        }
+      },
+      "PagedResourcesAssemblerViewAllMaintenanceRecordsResponse": {
+        "type": "object",
+        "properties": {
+          "forceFirstAndLastRels": {
+            "type": "boolean",
+            "writeOnly": true
+          }
+        }
+      },
+      "EntityModelViewAllMaintenanceRecordsResponse": {
+        "type": "object",
+        "properties": {
+          "partNumbers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expectedDuration": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PLANNED",
+              "IN_PROGRESS",
+              "COMPLETED",
+              "CANCELED"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "PagedModelEntityModelViewAllMaintenanceRecordsResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "viewAllMaintenanceRecordsResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntityModelViewAllMaintenanceRecordsResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMetadata"
+          }
+        }
+      },
+      "PagedResourcesAssemblerMaintenancePartResponse": {
+        "type": "object",
+        "properties": {
+          "forceFirstAndLastRels": {
+            "type": "boolean",
+            "writeOnly": true
+          }
+        }
+      },
+      "PagedModelEntityModelMaintenancePartResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "maintenancePartResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntityModelMaintenancePartResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMetadata"
+          }
+        }
+      },
+      "PagedResourcesAssemblerAircraftResponse": {
+        "type": "object",
+        "properties": {
+          "forceFirstAndLastRels": {
+            "type": "boolean",
+            "writeOnly": true
+          }
+        }
+      },
+      "PagedModelEntityModelAircraftResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "aircraftResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntityModelAircraftResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMetadata"
+          }
+        }
+      },
+      "CollectionModelEntityModelUtilizationDataPointResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "utilizationDataPointResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntityModelUtilizationDataPointResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "EntityModelUtilizationDataPointResponse": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "flightHours": {
+            "type": "number",
+            "format": "double"
+          },
+          "utilizationRatePercentage": {
+            "type": "number",
+            "format": "double"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "EntityModelAircraftOperationalHoursResponse": {
+        "type": "object",
+        "properties": {
+          "registrationNumber": {
+            "type": "string"
+          },
+          "totalOperationalHours": {
+            "type": "number",
+            "format": "double"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "PagedResourcesAssemblerSearchAircraftUseCaseResponse": {
+        "type": "object",
+        "properties": {
+          "forceFirstAndLastRels": {
+            "type": "boolean",
+            "writeOnly": true
+          }
+        }
+      },
+      "EntityModelSearchAircraftUseCaseResponse": {
+        "type": "object",
+        "properties": {
+          "registrationNumber": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "manufacturingYear": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "PagedModelEntityModelSearchAircraftUseCaseResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "searchAircraftUseCaseResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntityModelSearchAircraftUseCaseResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMetadata"
+          }
+        }
+      },
+      "EntityModelFleetStatusResponse": {
+        "type": "object",
+        "properties": {
+          "totalAircraft": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "statusGroups": {
+            "$ref": "#/components/schemas/PaginatedResultFleetStatusGroupResponse"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "FleetStatusAircraftResponse": {
+        "type": "object",
+        "properties": {
+          "registrationNumber": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "manufacturer": {
+            "type": "string",
+            "enum": [
+              "BOEING",
+              "AIRBUS",
+              "EMBRAER",
+              "BOMBARDIER",
+              "ATR",
+              "COMAC",
+              "SUKHOI",
+              "MITSUBISHI"
+            ]
+          }
+        }
+      },
+      "FleetStatusGroupResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "INACTIVE",
+              "UNDER_MAINTENANCE",
+              "IN_FLIGHT"
+            ]
+          },
+          "aircrafts": {
+            "$ref": "#/components/schemas/PaginatedResultFleetStatusAircraftResponse"
+          }
+        }
+      },
+      "PaginatedResultFleetStatusAircraftResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FleetStatusAircraftResponse"
+            }
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PaginatedResultFleetStatusGroupResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FleetStatusGroupResponse"
+            }
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PagedResourcesAssemblerAircraftModelResponse": {
+        "type": "object",
+        "properties": {
+          "forceFirstAndLastRels": {
+            "type": "boolean",
+            "writeOnly": true
+          }
+        }
+      },
+      "PagedModelEntityModelAircraftModelResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "aircraftModelResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntityModelAircraftModelResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMetadata"
+          }
+        }
+      },
+      "CollectionModelEntityModelTopUtilizedModelResponse": {
+        "type": "object",
+        "properties": {
+          "_embedded": {
+            "type": "object",
+            "properties": {
+              "topUtilizedModelResponseList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntityModelTopUtilizedModelResponse"
+                }
+              }
+            }
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "EntityModelTopUtilizedModelResponse": {
+        "type": "object",
+        "properties": {
+          "modelName": {
+            "type": "string"
+          },
+          "utilizationValue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "_links": {
+            "$ref": "#/components/schemas/Links"
+          }
+        }
+      },
+      "Link": {
+        "type": "object",
+        "properties": {
+          "href": {
+            "type": "string"
+          },
+          "hreflang": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "deprecation": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "templated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Links": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/components/schemas/Link"
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearer-jwt": {
+        "type": "http",
+        "description": "Access token from Keycloak (realm aisafe, audience aisafe)",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  }
+}

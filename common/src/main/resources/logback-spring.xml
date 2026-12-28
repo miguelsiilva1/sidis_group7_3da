@@ -3,8 +3,19 @@
      (AuditFilter) in its own file, aisafe.audit.file (on the cluster, on the replica's own disk). -->
 <configuration>
     <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
-    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+    <springProperty name="CONSOLE_LOG_STRUCTURED_FORMAT" source="logging.structured.format.console" defaultValue=""/>
     <springProperty name="AUDIT_FILE" source="aisafe.audit.file" defaultValue="target/audit.log"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <level>${CONSOLE_LOG_THRESHOLD}</level>
+        </filter>
+        <encoder class="aisafe.shared.infrastructure.logging.FlexibleConsoleEncoder">
+            <format>${CONSOLE_LOG_STRUCTURED_FORMAT}</format>
+            <pattern>${CONSOLE_LOG_PATTERN}</pattern>
+            <charset>${CONSOLE_LOG_CHARSET}</charset>
+        </encoder>
+    </appender>
 
     <appender name="AUDIT" class="ch.qos.logback.core.rolling.RollingFileAppender">
         <file>${AUDIT_FILE}</file>

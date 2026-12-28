@@ -38,3 +38,14 @@ deploy/config.sh
 deploy/.known_hosts*
 deploy/entry.crt*
 .DS_Store
+deploy/keycloak/.secrets.env
+deploy/pki/out/
+deploy/compose/.run/
+# Copies of the messages taken from the dead-letter queues by deploy/dead-letters.py
+deploy/.dead-letters/
+
+# Scripts that generate the PDF of the report (the PDF itself is in docs/report)
+report-pdf/
+
+### Python ###
+__pycache__/

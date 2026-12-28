@@ -7,7 +7,7 @@ Terms of the distribution (SIDIS). The business terms (aircraft, route, maintena
 
 | Term            | Meaning                                                                                                                                                                                                                                                              |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Service**     | One of the independent applications the monolith was split into: aircraft-maintenance, airports-routes, flight-ops, plus the login. Each owns its data and talks to the others only over HTTP.                                                                       |
+| **Service**     | One of the independent applications the monolith was split into: aircraft-maintenance, airports-routes, flight-ops. Each owns its data and talks to the others only over HTTP.                                                                       |
 | **Replica**     | One running copy of a service, with its own database (`aircraft-maintenance-0`, `-1`, `-2`). Every service runs three.                                                                                                                                               |
 | **Peer**        | Another replica of the same service.                                                                                                                                                                                                                                 |
 | **Node**        | A machine of the k3s cluster (a VM on Proxmox in the reference cluster: `k3s1`, `k3s2`, `k3s3`). Each runs one replica of every service.                                                                                                                             |
@@ -79,7 +79,7 @@ Terms of the distribution (SIDIS). The business terms (aircraft, route, maintena
 
 | Term                        | Meaning                                                                                                                                                     |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **JWT**                     | The token the login issues; every service checks it by itself.                                                                                              |
+| **JWT**                     | The token Keycloak issues; every service checks it by itself.                                                                                              |
 | **RBAC**                    | Role-based access control: each route of each service allows some roles (ADMIN, BACKOFFICE_OPERATOR, ATCC, MAINTENANCE_TECHNICIAN, MAINTENANCE_SUPERVISOR). |
 | **Service token**           | A token with the role `SERVICE`, made by a replica, for replication between replicas and for calls outside a user's request.                                |
 | **HTTPS / TLS**             | Encryption from the client to the entry; the virtual IPs answer only on port 443.                                                                           |

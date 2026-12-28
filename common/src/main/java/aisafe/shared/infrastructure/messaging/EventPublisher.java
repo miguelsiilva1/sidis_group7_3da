@@ -80,11 +80,26 @@ public class EventPublisher {
         }
         // Same id as the Replicator's state of the entity; without one (no peers), stamped now, here
         Optional<ReplicaState> state = states.findById(replicaType + ":" + key);
-        String type = entity + "." + change;
-        ChangeEvent event = new ChangeEvent(type, key, status == null ? null : status.name(), version, data,
+        publish(entity + "." + change, key, status, version, data,
                 state.map(ReplicaState::getStamp).orElseGet(clock::millis),
-                state.map(ReplicaState::getStampNode).orElse(nodeId),
-                nodeId, Instant.now(clock));
+                state.map(ReplicaState::getStampNode).orElse(nodeId));
+    }
+
+    /**
+     * A change stamped elsewhere than in the replication: by a store shared by the replicas (the
+     * aircraft event store), which orders the changes of an entity by itself.
+     */
+    public void changed(String entity, String change, String key, Enum<?> status, Long version, Object data,
+                        long stamp, String stampNode) {
+        if (!enabled) {
+            return;
+        }
+        publish(entity + "." + change, key, status, version, data, stamp, stampNode);
+    }
+
+    private void publish(String type, String key, Enum<?> status, Long version, Object data, long stamp, String stampNode) {
+        ChangeEvent event = new ChangeEvent(type, key, status == null ? null : status.name(), version, data,
+                stamp, stampNode, nodeId, Instant.now(clock));
         outbox.save(new EventOutboxEntry(exchange, type, objectMapper.writeValueAsString(event), MDC.get("correlationId")));
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             relay.relaySoon();

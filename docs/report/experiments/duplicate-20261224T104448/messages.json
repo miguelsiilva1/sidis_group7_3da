@@ -1,0 +1,146 @@
+[
+  {
+    "payload_bytes": 128,
+    "redelivered": false,
+    "exchange": "aisafe.commands",
+    "routing_key": "airports-routes",
+    "message_count": 7,
+    "properties": {
+      "user_id": "flight-ops",
+      "expiration": "5000",
+      "reply_to": "amq.rabbitmq.reply-to.g1h2AA9yZXBseUAxMTkxNDIwNjUAAAXHAAAAAGss93A=.RJndK3ndOGPnLyf8y/sgvQ==",
+      "correlation_id": "4",
+      "priority": 0,
+      "delivery_mode": 2,
+      "headers": {
+        "traceparent": "00-6e912693391f7835fab319f1e8c493c8-0e948396707b1002-01",
+        "x-command-type": "slot.reserve",
+        "x-correlation-id": "9caa9312-f70b-44aa-b277-6289cbd772d1",
+        "x-sender": "flight-ops"
+      },
+      "content_type": "application/json"
+    },
+    "payload": "eyJmbGlnaHRPcGVyYXRpb25JZCI6IjIiLCJkZXBhcnR1cmUiOiIyMDQ5LTAyLTIwVDEwOjAwOjAwWiIsImFpcmNyYWZ0TW9kZWwiOiJBaXJidXMgQTMyMG5lbyIsImRlc3RpbmF0aW9uIjoiTElTIiwib3JpZ2luIjoiT1BPIn0=",
+    "payload_encoding": "base64"
+  },
+  {
+    "payload_bytes": 210,
+    "redelivered": false,
+    "exchange": "aisafe.commands",
+    "routing_key": "aircraft-maintenance",
+    "message_count": 6,
+    "properties": {
+      "user_id": "flight-ops",
+      "expiration": "5000",
+      "reply_to": "amq.rabbitmq.reply-to.g1h2AA9yZXBseUAxMTkxNDIwNjUAAAXHAAAAAGss93A=.RJndK3ndOGPnLyf8y/sgvQ==",
+      "correlation_id": "5",
+      "priority": 0,
+      "delivery_mode": 2,
+      "headers": {
+        "traceparent": "00-6e912693391f7835fab319f1e8c493c8-5713c50b38f758a5-01",
+        "x-command-type": "flightcopy.record",
+        "x-correlation-id": "9caa9312-f70b-44aa-b277-6289cbd772d1",
+        "x-sender": "flight-ops"
+      },
+      "content_type": "application/json"
+    },
+    "payload": "eyJpZCI6IjIiLCJkZXBhcnR1cmVEYXRlVGltZSI6IjIwNDktMDItMjBUMTA6MDA6MDBaIiwiYXJyaXZhbERhdGVUaW1lIjoiMjA0OS0wMi0yMFQxMTowMDowMFoiLCJzdGF0dXMiOiJTQ0hFRFVMRUQiLCJvcmlnaW5JYXRhQ29kZSI6Ik9QTyIsImRlc3RpbmF0aW9uSWF0YUNvZGUiOiJMSVMiLCJhaXJjcmFmdFJlZ2lzdHJhdGlvbiI6IkNTLVRLQSIsInZlcnNpb24iOjB9",
+    "payload_encoding": "base64"
+  },
+  {
+    "payload_bytes": 210,
+    "redelivered": false,
+    "exchange": "aisafe.commands",
+    "routing_key": "airports-routes",
+    "message_count": 4,
+    "properties": {
+      "user_id": "flight-ops",
+      "expiration": "5000",
+      "reply_to": "amq.rabbitmq.reply-to.g1h2AA9yZXBseUAxMTkxNDIwNjUAAAXHAAAAAGss93A=.RJndK3ndOGPnLyf8y/sgvQ==",
+      "correlation_id": "6",
+      "priority": 0,
+      "delivery_mode": 2,
+      "headers": {
+        "traceparent": "00-6e912693391f7835fab319f1e8c493c8-305ae48353650b59-01",
+        "x-command-type": "flightcopy.record",
+        "x-correlation-id": "9caa9312-f70b-44aa-b277-6289cbd772d1",
+        "x-sender": "flight-ops"
+      },
+      "content_type": "application/json"
+    },
+    "payload": "eyJpZCI6IjIiLCJkZXBhcnR1cmVEYXRlVGltZSI6IjIwNDktMDItMjBUMTA6MDA6MDBaIiwiYXJyaXZhbERhdGVUaW1lIjoiMjA0OS0wMi0yMFQxMTowMDowMFoiLCJzdGF0dXMiOiJTQ0hFRFVMRUQiLCJvcmlnaW5JYXRhQ29kZSI6Ik9QTyIsImRlc3RpbmF0aW9uSWF0YUNvZGUiOiJMSVMiLCJhaXJjcmFmdFJlZ2lzdHJhdGlvbiI6IkNTLVRLQSIsInZlcnNpb24iOjB9",
+    "payload_encoding": "base64"
+  },
+  {
+    "payload_bytes": 128,
+    "redelivered": false,
+    "exchange": "aisafe.commands",
+    "routing_key": "airports-routes",
+    "message_count": 2,
+    "properties": {
+      "user_id": "flight-ops",
+      "expiration": "5000",
+      "reply_to": "amq.rabbitmq.reply-to.g1h2AA9yZXBseUAxMTkxNDIwNjUAAAXCAAAAAGss93A=.WPpLFBLrUxYvmrLar4nG7Q==",
+      "correlation_id": "4",
+      "priority": 0,
+      "delivery_mode": 2,
+      "headers": {
+        "traceparent": "00-8d4e2b66890e33ff762590c582c3fb21-300ddb4922122016-01",
+        "x-command-type": "slot.reserve",
+        "x-correlation-id": "24ff8a3f-7108-4265-aa18-3e48231d6ac2",
+        "x-sender": "flight-ops"
+      },
+      "content_type": "application/json"
+    },
+    "payload": "eyJmbGlnaHRPcGVyYXRpb25JZCI6IjMiLCJkZXBhcnR1cmUiOiIyMDQ5LTAyLTIwVDExOjIwOjAwWiIsImFpcmNyYWZ0TW9kZWwiOiJBaXJidXMgQTMyMG5lbyIsImRlc3RpbmF0aW9uIjoiTElTIiwib3JpZ2luIjoiT1BPIn0=",
+    "payload_encoding": "base64"
+  },
+  {
+    "payload_bytes": 210,
+    "redelivered": false,
+    "exchange": "aisafe.commands",
+    "routing_key": "aircraft-maintenance",
+    "message_count": 1,
+    "properties": {
+      "user_id": "flight-ops",
+      "expiration": "5000",
+      "reply_to": "amq.rabbitmq.reply-to.g1h2AA9yZXBseUAxMTkxNDIwNjUAAAXCAAAAAGss93A=.WPpLFBLrUxYvmrLar4nG7Q==",
+      "correlation_id": "5",
+      "priority": 0,
+      "delivery_mode": 2,
+      "headers": {
+        "traceparent": "00-8d4e2b66890e33ff762590c582c3fb21-73f6e4adbf6041b7-01",
+        "x-command-type": "flightcopy.record",
+        "x-correlation-id": "24ff8a3f-7108-4265-aa18-3e48231d6ac2",
+        "x-sender": "flight-ops"
+      },
+      "content_type": "application/json"
+    },
+    "payload": "eyJpZCI6IjMiLCJkZXBhcnR1cmVEYXRlVGltZSI6IjIwNDktMDItMjBUMTE6MjA6MDBaIiwiYXJyaXZhbERhdGVUaW1lIjoiMjA0OS0wMi0yMFQxMjoyMDowMFoiLCJzdGF0dXMiOiJTQ0hFRFVMRUQiLCJvcmlnaW5JYXRhQ29kZSI6Ik9QTyIsImRlc3RpbmF0aW9uSWF0YUNvZGUiOiJMSVMiLCJhaXJjcmFmdFJlZ2lzdHJhdGlvbiI6IkNTLVRLQSIsInZlcnNpb24iOjB9",
+    "payload_encoding": "base64"
+  },
+  {
+    "payload_bytes": 25,
+    "redelivered": false,
+    "exchange": "aisafe.commands",
+    "routing_key": "airports-routes",
+    "message_count": 0,
+    "properties": {
+      "user_id": "flight-ops",
+      "expiration": "5000",
+      "reply_to": "amq.rabbitmq.reply-to.g1h2AA9yZXBseUAxMTkxNDIwNjUAAAXCAAAAAGss93A=.WPpLFBLrUxYvmrLar4nG7Q==",
+      "correlation_id": "6",
+      "priority": 0,
+      "delivery_mode": 2,
+      "headers": {
+        "traceparent": "00-8d4e2b66890e33ff762590c582c3fb21-8023f890a1a65994-01",
+        "x-command-type": "slot.release",
+        "x-correlation-id": "24ff8a3f-7108-4265-aa18-3e48231d6ac2",
+        "x-sender": "flight-ops"
+      },
+      "content_type": "application/json"
+    },
+    "payload": "eyJmbGlnaHRPcGVyYXRpb25JZCI6IjMifQ==",
+    "payload_encoding": "base64"
+  }
+]

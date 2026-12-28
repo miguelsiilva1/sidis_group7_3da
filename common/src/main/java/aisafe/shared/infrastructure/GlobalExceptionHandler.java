@@ -15,6 +15,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import aisafe.shared.infrastructure.security.ServiceTokenException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -76,6 +77,14 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleForbidden(AccessDeniedException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(new ErrorResponse("You do not have permission to access this resource."));
+    }
+
+    /** 503 Service Unavailable - this service could not get its own token to ask another one */
+    @ExceptionHandler(ServiceTokenException.class)
+    public ResponseEntity<ErrorResponse> handleNoServiceToken(ServiceTokenException ex) {
+        log.warn("{}", ex.getMessage(), ex);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ErrorResponse("The authorisation server is not available, try again."));
     }
 
     /** 409 Conflict - optimistic locking collision (concurrent update detected) */

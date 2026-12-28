@@ -62,4 +62,22 @@ class ReadModelFlightsTest {
 
         assertTrue(results.isEmpty());
     }
+
+    @Test
+    void hasOverlappingFlightUsesFilteredRawContentsAndIgnoresCanceledOrOtherAircraft() {
+        OffsetDateTime dep = OffsetDateTime.of(2027, 5, 1, 10, 0, 0, 0, ZoneOffset.UTC);
+        FlightReplica active = new FlightReplica(101L, dep, dep.plusHours(2), FlightStatus.SCHEDULED, "LIS", "OPO", "CS-TKA", 1L);
+        FlightReplica canceled = new FlightReplica(102L, dep.plusHours(4), dep.plusHours(6), FlightStatus.CANCELED, "LIS", "OPO", "CS-TKA", 2L);
+        FlightReplica other = new FlightReplica(103L, dep, dep.plusHours(2), FlightStatus.SCHEDULED, "LIS", "OPO", "CS-TKC", 1L);
+
+        when(store.findContentsContaining(FlightProjection.ENTITY, "CS-TKA")).thenReturn(List.of(
+                json.writeValueAsString(active),
+                json.writeValueAsString(canceled),
+                json.writeValueAsString(other)
+        ));
+
+        assertTrue(readModel.hasOverlappingFlight("CS-TKA", dep.plusMinutes(30), dep.plusHours(1)));
+        assertFalse(readModel.hasOverlappingFlight("CS-TKA", dep.plusHours(2), dep.plusHours(3)));
+        assertFalse(readModel.hasOverlappingFlight("CS-TKA", dep.plusHours(4), dep.plusHours(5)));
+    }
 }
